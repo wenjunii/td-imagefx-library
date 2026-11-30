@@ -590,7 +590,7 @@ cd td-imagefx-library
 
 The clean Windows release build used TouchDesigner `2025.32820` and validated all 96 current effects with 124 versioned effect `.tox` files, nineteen core `.tox` files, one library `.toe`, 96 previews, 96 visual baselines, and 96 benchmark samples.
 That build report contains zero shader, preview, or builder errors.
-A fresh repository run completed 975 tests successfully; Windows environments
+A fresh repository run completed 989 tests successfully; Windows environments
 without symlink permissions may skip four link tests. The retired dance-driven
 backdrop remains source/test-only and is not installed in the main TOE.
 Install `requirements-test.txt` first (NumPy is used by motion-math tests, not by
@@ -617,6 +617,22 @@ and writes a ZIP, checksum and install notes under ignored
 `build/handoffs/<target>/<commit>/`. It never connects to the target, copies
 local show data, or overwrites a previous handoff. See the
 [offline install and rollback checklist](docs/offline-handoff.md).
+
+### Check a show before moving it
+
+Run the read-only **Show Transfer Check** on a saved Show Control JSON. It works
+with TouchDesigner closed. From PowerShell in the project checkout:
+
+```powershell
+py -3.11 tools/check_show_transfer.py ".imagefx/shows/YourShow.json"
+```
+
+It lists missing playback files and machine-specific paths by cue and layer,
+including motion caches and projection mask images. Camera/CUDA, stereo and
+projector setup are listed separately for the target. The report shows which
+folders it checks, and a clean local result does not verify playback on the
+destination. It does not copy media or edit the show. See
+[how to read the report](docs/offline-handoff.md#check-a-saved-show).
 
 ### Credential safety
 

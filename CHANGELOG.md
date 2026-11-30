@@ -6,6 +6,9 @@ All notable changes to TD ImageFX Library are recorded here. Package versions fo
 
 ### Added
 
+- A read-only Show Transfer Check for saved shows. It reports missing playback
+  files and machine-specific references by cue, including independent layers,
+  motion assets, and projector masks, plus a device checklist for the target.
 - A rehearsal-preview show-control section inside the demo TOE: local media
   cues, captured effect/rack looks, parameter automation, a pause-aware show
   clock, manual and automatic GO, crossfades, and local JSON show persistence.
