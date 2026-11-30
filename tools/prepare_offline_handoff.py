@@ -1,4 +1,4 @@
-"""Prepare a verified local ImageFX checkout ZIP without contacting a target."""
+"""Prepare or recheck a local ImageFX checkout ZIP without contacting a target."""
 
 from __future__ import annotations
 
@@ -15,11 +15,14 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
 for search_path in (ROOT, ROOT / "src"):
     if str(search_path) not in sys.path:
         sys.path.insert(0, str(search_path))
 
-from tdimagefx.errors import SecurityError  # noqa: E402
+from tdimagefx.errors import SecurityError, ValidationError  # noqa: E402
+from tdimagefx.jsonutil import load_json  # noqa: E402
 from tdimagefx.paths import rename_directory_with_retry, validate_package_path  # noqa: E402
 from tools.check_credentials import MAX_FILE_BYTES, scan_entries  # noqa: E402
 from tools.task_cleanup import reject_links  # noqa: E402
@@ -28,6 +31,8 @@ MAIN_TOE = "TD_ImageFX_Library.toe"
 NATIVE_RECORD = "docs/native-validation.json"
 BUILDER = "touchdesigner/scripts/build_project.py"
 PUBLIC_CONFIG = ".codex/config.toml.example"
+SHOW_TRANSFER_TOOL = "tools/check_show_transfer.py"
+SHOW_TRANSFER_SOURCE = "src/tdimagefx/show_transfer.py"
 LOCAL_PARTS = {".git", ".imagefx", ".codex", ".venv", ".embody", "build", "env", "venv", "__pycache__"}
 PRIVATE_TYPES = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".mp3", ".wav", ".flac", ".aac",
                  ".onnx", ".safetensors", ".pt", ".pth", ".ckpt"}
@@ -47,7 +52,7 @@ def _git(root: Path, *args: str) -> bytes:
         # can alter the data in a verified handoff.
         return subprocess.check_output(
             ["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", *args],
-            cwd=root, stderr=subprocess.DEVNULL,
+            cwd=root, stderr=subprocess.DEVNULL, env=dict(os.environ, GIT_NO_LAZY_FETCH="1"),
         )
     except subprocess.CalledProcessError as exc:
         raise HandoffError(f"Local git {args[0]} failed") from exc
@@ -164,14 +169,22 @@ def _verify_archive(path: Path, prefix: str, expected: dict[str, str]) -> tuple[
     return {"main_toe_sha256": digests[MAIN_TOE], "tracked_files": len(expected)}, len(recorded)
 
 
-def _instructions(archive: str, commit: str) -> str:
+def _instructions(archive: str, commit: str, *, show_transfer: bool) -> str:
+    check_show = (
+        "In the extracted checkout, run the Show Transfer Check on a target-local\n"
+        "test copy of the show before opening TouchDesigner (replace the example path):\n"
+        f'  py -3.11 {SHOW_TRANSFER_TOOL} ".imagefx/shows/YourShow.json"\n'
+        "Fix file blockers and review warnings. Media and image masks are separate.\n"
+    ) if show_transfer else ""
     return (
         f"Prepared locally from commit {commit}. Nothing was transferred.\n\n"
         "When ready, stop playback on the destination and keep its working checkout,\n"
         "show JSON, media, output mapping, motion workers and machine settings intact.\n"
-        f"Transfer {archive} and SHA256.txt, then compare SHA-256 before extraction.\n"
+        f"Transfer {archive}, SHA256.txt, INSTALL.txt, and handoff.json.\n"
+        "Compare the ZIP to the known source SHA-256 before extraction.\n"
         "On Windows, use Get-FileHash -Algorithm SHA256 with the transferred ZIP.\n"
         "Extract to a separate folder and keep the entire checkout together.\n"
+        f"{check_show}"
         "Open TD_ImageFX_Library.toe with both blackouts on, audio off and all\n"
         "physical outputs closed. Load a target-local show without resaving it,\n"
         "then test Pre-Show Check and Rehearsal Log off-air. Verify the actual\n"
@@ -181,8 +194,7 @@ def _instructions(archive: str, commit: str) -> str:
     )
 
 
-def prepare_handoff(root: Path, revision: str, target: str) -> Path:
-    """Publish a local, complete handoff directory or leave none on failure."""
+def _handoff_location(root: Path, revision: str, target: str) -> tuple[Path, str, Path]:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", target):
         raise HandoffError("Target must be a short lowercase label, e.g. 5090")
     validate_package_path(target, label="target")
@@ -190,39 +202,91 @@ def prepare_handoff(root: Path, revision: str, target: str) -> Path:
     commit = _git(root, "rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode("ascii").strip()
     if not GIT_ID.fullmatch(commit):
         raise HandoffError("Git did not return a single committed revision")
-    expected = _committed_files(root, commit)
-    short = commit[:12]
-    parent = root / "build" / "handoffs" / target
-    output = parent / short
+    output = root / "build" / "handoffs" / target / commit[:12]
     reject_links(root, output)
+    return root, commit, output
+
+
+def _checksum(archive: Path) -> str:
+    with archive.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _receipt(archive: Path, commit: str, target: str, checksum: str, facts: dict, native_count: int) -> dict:
+    return dict(status="prepared_local_only", source_commit=commit, target=target, archive=archive.name,
+                archive_sha256=checksum, archive_bytes=archive.stat().st_size,
+                native_artifacts_verified=native_count, target_runtime_validated=False, **facts)
+
+
+def prepare_handoff(root: Path, revision: str, target: str) -> Path:
+    """Publish a local, complete handoff directory or leave none on failure."""
+    root, commit, output = _handoff_location(root, revision, target)
     if os.path.lexists(output):
         raise HandoffError(f"Handoff already exists: {output}")
+    expected = _committed_files(root, commit)
     try:
         _git(root, "check-ignore", "--quiet", "--no-index", "--", output.relative_to(root).as_posix())
     except HandoffError as exc:
         raise HandoffError("Handoff destination must be Git-ignored") from exc
+    parent = output.parent
     parent.mkdir(parents=True, exist_ok=True)
     reject_links(root, parent)
     if not parent.resolve(strict=True).is_relative_to(root / "build"):
         raise HandoffError("Handoff output escapes the build directory")
-    label = f"ImageFX-{target}-{short}.zip"
-    prefix = f"td-imagefx-library-{short}/"
+    label = f"ImageFX-{target}-{output.name}.zip"
+    prefix = f"td-imagefx-library-{output.name}/"
     with tempfile.TemporaryDirectory(prefix=".handoff-", dir=parent) as temp:
         stage = Path(temp) / "ready"
         stage.mkdir()
         archive = stage / label
         _git(root, "archive", "--format=zip", "--prefix=" + prefix, "--output=" + str(archive), commit)
         facts, native_count = _verify_archive(archive, prefix, expected)
-        with archive.open("rb") as stream:
-            checksum = hashlib.file_digest(stream, "sha256").hexdigest()
-        report = dict(status="prepared_local_only", source_commit=commit, target=target, archive=label,
-                      archive_sha256=checksum, archive_bytes=archive.stat().st_size,
-                      native_artifacts_verified=native_count, target_runtime_validated=False, **facts)
+        checksum = _checksum(archive)
+        report = _receipt(archive, commit, target, checksum, facts, native_count)
         (stage / "SHA256.txt").write_text(f"{checksum} *{label}\n", encoding="utf-8")
-        (stage / "INSTALL.txt").write_text(_instructions(label, commit), encoding="utf-8")
+        instructions = _instructions(label, commit, show_transfer={SHOW_TRANSFER_TOOL, SHOW_TRANSFER_SOURCE} <= expected.keys())
+        (stage / "INSTALL.txt").write_text(instructions, encoding="utf-8")
         (stage / "handoff.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         reject_links(root, output)
         rename_directory_with_retry(stage, output)
+    return output
+
+
+def verify_handoff(root: Path, revision: str, target: str) -> Path:
+    """Recheck an existing bundle against a pinned local Git revision, without writes."""
+    root, commit, output = _handoff_location(root, revision, target)
+    if not output.is_dir():
+        raise HandoffError(f"No prepared handoff at {output}; nothing was created")
+    archive = output / f"ImageFX-{target}-{output.name}.zip"
+    checksum_file = output / "SHA256.txt"
+    receipt_file = output / "handoff.json"
+    files = (archive, checksum_file, receipt_file, output / "INSTALL.txt")
+    if {path.name for path in output.iterdir()} != {path.name for path in files}:
+        raise HandoffError("Expected exactly the ZIP, SHA256.txt, INSTALL.txt, and handoff.json")
+    for path in files:
+        reject_links(root, path)
+        if not stat.S_ISREG(path.lstat().st_mode):
+            raise HandoffError(f"Expected a regular handoff file: {path.name}")
+    try:
+        receipt = load_json(receipt_file, max_bytes=4096)
+    except ValidationError as exc:
+        raise HandoffError("handoff.json must be a valid, bounded JSON object with unique keys") from exc
+    identifiers = (receipt.get("source_commit"), receipt.get("target"), receipt.get("archive"))
+    if identifiers != (commit, target, archive.name):
+        raise HandoffError("handoff.json does not match the requested revision, target and ZIP name")
+    if type(receipt.get("archive_bytes")) is not int or receipt["archive_bytes"] != archive.stat().st_size:
+        raise HandoffError("ZIP size does not match handoff.json")
+    if checksum_file.stat().st_size > 512:
+        raise HandoffError("SHA256.txt is larger than expected")
+    checksum = _checksum(archive)
+    if checksum_file.read_text(encoding="utf-8").strip() != f"{checksum} *{archive.name}":
+        raise HandoffError("ZIP SHA-256 or filename does not match SHA256.txt")
+    if checksum != receipt.get("archive_sha256"):
+        raise HandoffError("ZIP SHA-256 does not match handoff.json")
+    facts, native_count = _verify_archive(archive, f"td-imagefx-library-{output.name}/", _committed_files(root, commit))
+    expected_receipt = _receipt(archive, commit, target, checksum, facts, native_count)
+    if json.dumps(receipt, sort_keys=True) != json.dumps(expected_receipt, sort_keys=True):
+        raise HandoffError("handoff.json does not match the verified archive metadata")
     return output
 
 
@@ -230,13 +294,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", required=True, help="Local Git commit or ref to pin")
     parser.add_argument("--target", required=True, help="Short label, e.g. 5090 (not a network address)")
+    parser.add_argument("--verify-only", action="store_true", help="recheck the existing local bundle without changing it")
     args = parser.parse_args(argv)
+    action = verify_handoff if args.verify_only else prepare_handoff
     try:
-        output = prepare_handoff(ROOT, args.revision, args.target)
+        output = action(ROOT, args.revision, args.target)
     except (ValueError, OSError, SecurityError, zipfile.BadZipFile) as exc:
-        print(f"Handoff not prepared: {exc}", file=sys.stderr)
+        print(f"Handoff not {'verified' if args.verify_only else 'prepared'}: {exc}", file=sys.stderr)
         return 1
-    print(f"Prepared locally: {output}")
+    print(f"{'Verified' if args.verify_only else 'Prepared'} locally: {output}")
     return 0
 
 
