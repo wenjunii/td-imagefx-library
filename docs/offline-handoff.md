@@ -28,6 +28,43 @@ and video files, model files, linked entries, transformed exports, and existing
 output destinations. Only the published configuration example is allowed under
 `.codex/`; do not install it over a working target configuration.
 
+## Check a saved show
+
+The checkout ZIP does not include private show JSON or its media. Before moving
+a show, run the **Show Transfer Check** against the JSON written by **Save Show**:
+
+```powershell
+py -3.11 tools/check_show_transfer.py ".imagefx/shows/YourShow.json"
+```
+
+Use `python3` (3.11+) in place of `py -3.11` on other platforms. TouchDesigner
+does not need to be open. The checker reads the saved JSON, not unsaved changes
+in the TOE or Look Editor. It does not write files, start workers, or transfer
+anything.
+
+- **Error:** An enabled cue or image mask needs a file that is missing, unset,
+  invalid, or cannot be checked locally. The report gives the cue number and
+  role (cue media, Layer Composite, independent Effects A/B, Dance Force cache,
+  or selected Puppet RGBA movie). Links, network shares, and mapped Windows
+  network drives are not followed or probed for media; verify those separately.
+- **Warning:** A required path exists here but is absolute or leaves its base
+  folder. Relink it on the target or reproduce the same folder layout. An
+  explicit **File** layer with no file selected also warns: it will be transparent.
+- **Verify on the target:** Check the selected GPU and render performance,
+  projector routing and displays (including the 2×2 controller, if used), the
+  stereo device, and the local camera/CUDA worker for any live-motion cues.
+  Playing prepared recorded motion does not need its original dancer footage.
+
+Cue media resolves from the show JSON folder. Relative image-mask paths use the
+ImageFX checkout instead; pass `--library-root` if checking against a different
+local copy. The terminal report names both folders when masks are referenced.
+Run it again using the target's copy of the show after moving media.
+Use `--all` for passing, inactive, and authoring-only paths, or `--json` for the
+complete report on stdout. Both may contain private paths and cue names; keep
+them local. Exit code `0` means no file blockers (warnings may remain), `1` means
+there are blockers, and `2` means the show could not be read/parsed or CLI usage
+was invalid. A file's presence does not verify decoding or a real venue output.
+
 ## Install later, alongside the current copy
 
 1. Confirm it is safe to use the target machine, stop playback/recording, and
@@ -46,7 +83,8 @@ output destinations. Only the published configuration example is allowed under
 3. Keep both blackouts enabled, audio disabled and physical output windows
    closed. Point **Show File** at a target-local test copy of the show JSON.
    Keep relative media references valid by leaving the JSON and media in the
-   same relative layout. Do not resave the original show while checking.
+   same relative layout. Run the [Show Transfer Check](#check-a-saved-show)
+   on that copy. Do not resave the original show while checking.
 4. Run **Pre-Show Check** and confirm the correct GPU is selected. Exercise
    **Rehearsal Log** on representative cues, then stop playback and any
    recording before saving. Verify that timeline and recorder drops remain
