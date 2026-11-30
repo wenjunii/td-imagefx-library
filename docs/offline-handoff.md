@@ -9,14 +9,15 @@ separate from the transfer.
 
 1. Identify a reviewed Git commit that contains a clean native build and its
    `docs/native-validation.json`. Keep the source checkout as-is. The full
-   commit below is the merged Rehearsal Log build, PR #33:
+   commit below includes the offline handoff tooling and Show Transfer Check,
+   PRs #34 and #35:
 
    ```console
-   python tools/prepare_offline_handoff.py --revision fa3051363d222367f526a3c5b7c4a6cca17a3568 --target 5090
+   python tools/prepare_offline_handoff.py --revision 6b42ec60b0d67bd9a0f4c207609bc6b3e81d79d2 --target 5090
    ```
 
-2. Keep the four files created under `build/handoffs/5090/fa3051363d22/`:
-   `ImageFX-5090-fa3051363d22.zip`, `SHA256.txt`, `INSTALL.txt`, and
+2. Keep the four files created under `build/handoffs/5090/6b42ec60b0d6/`:
+   `ImageFX-5090-6b42ec60b0d6.zip`, `SHA256.txt`, `INSTALL.txt`, and
    `handoff.json`. The target label is only a folder name, not a device address.
    Nothing is transferred, activated, installed, or published.
 
@@ -27,6 +28,21 @@ artifacts and native source hashes. It refuses machine-local paths, raw audio
 and video files, model files, linked entries, transformed exports, and existing
 output destinations. Only the published configuration example is allowed under
 `.codex/`; do not install it over a working target configuration.
+
+## Recheck a prepared bundle
+
+From the original checkout, or another trusted Git checkout containing that
+revision and the prepared bundle under the same `build/handoffs/` path, run:
+
+```console
+python tools/prepare_offline_handoff.py --revision 6b42ec60b0d67bd9a0f4c207609bc6b3e81d79d2 --target 5090 --verify-only
+```
+
+This compares the existing ZIP's size and SHA-256 with the sidecars and rechecks
+its committed files, credential scan, and TOE/TOX integrity against the pinned
+revision. It works on previously prepared bundles without regenerating their
+notes. A missing or changed bundle fails the check; nothing is written or
+extracted. On Windows use `py -3.11` if `python` is older than 3.11.
 
 ## Check a saved show
 
@@ -71,20 +87,23 @@ was invalid. A file's presence does not verify decoding or a real venue output.
    make a target-local backup of the working checkout, show JSON, mappings and
    referenced media. Retain its display, audio, camera and worker configuration.
 2. Transfer the ZIP and its companion files. Before extraction, compare the
-   SHA-256 to `SHA256.txt`. On Windows, run this in the ZIP's directory:
+   SHA-256 to the value verified on the source machine and recorded in
+   `SHA256.txt`. On Windows, run this in the ZIP's directory:
 
    ```powershell
-   Get-FileHash -LiteralPath '.\ImageFX-5090-fa3051363d22.zip' -Algorithm SHA256
+   Get-FileHash -LiteralPath '.\ImageFX-5090-6b42ec60b0d6.zip' -Algorithm SHA256
    ```
 
    Stop if the hash differs. Extract to a separate folder; do not overwrite
-   the working checkout. Open `TD_ImageFX_Library.toe` from the extracted
-   project folder rather than moving the TOE by itself.
-3. Keep both blackouts enabled, audio disabled and physical output windows
-   closed. Point **Show File** at a target-local test copy of the show JSON.
-   Keep relative media references valid by leaving the JSON and media in the
-   same relative layout. Run the [Show Transfer Check](#check-a-saved-show)
-   on that copy. Do not resave the original show while checking.
+   the working checkout or move the TOE away from its supporting files. The
+   ZIP does not include Git history; the destination's hash check needs no Git.
+3. From the extracted checkout, run the [Show Transfer Check](#check-a-saved-show)
+   on a target-local test show JSON before opening TouchDesigner. Keep relative
+   media references valid by leaving the JSON and media in the same layout.
+   Resolve any missing media or mask images. Then open `TD_ImageFX_Library.toe`
+   from that checkout, keep both blackouts enabled, audio disabled, and physical
+   output windows closed, and point **Show File** at the test copy. Do not resave
+   the original show while checking.
 4. Run **Pre-Show Check** and confirm the correct GPU is selected. Exercise
    **Rehearsal Log** on representative cues, then stop playback and any
    recording before saving. Verify that timeline and recorder drops remain

@@ -1,9 +1,12 @@
+from contextlib import redirect_stdout
 import hashlib
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from tdimagefx.errors import SecurityError
@@ -163,3 +166,70 @@ class OfflineHandoffTests(unittest.TestCase):
         with self.assertRaisesRegex(handoff.HandoffError, "must be Git-ignored"):
             self.prepare()
         self.assertFalse((self.root/"build").exists())
+
+    def test_verify_only_checks_the_pinned_bundle_without_rewriting_it(self):
+        folder = self.prepare(self.pinned)
+        before = {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in folder.iterdir()}
+        self.write("README.md", "Uncommitted working copy")
+        stdout = StringIO()
+        with patch.object(handoff, "ROOT", self.root), redirect_stdout(stdout):
+            self.assertEqual(handoff.main(["--revision", self.pinned, "--target", "5090", "--verify-only"]), 0)
+        self.assertIn("Verified locally", stdout.getvalue())
+        self.assertEqual(before, {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in folder.iterdir()})
+
+    def test_verify_missing_handoff_never_creates_one(self):
+        with self.assertRaisesRegex(handoff.HandoffError, "No prepared handoff"):
+            handoff.verify_handoff(self.root, self.pinned, "5090")
+        self.assertFalse((self.root/"build").exists())
+
+    def test_verify_refuses_damaged_zip_and_missing_companion(self):
+        folder = self.prepare()
+        archive = next(folder.glob("*.zip"))
+        original = archive.read_bytes()
+        archive.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+        with self.assertRaisesRegex(handoff.HandoffError, "ZIP SHA-256"):
+            handoff.verify_handoff(self.root, "HEAD", "5090")
+        archive.write_bytes(original)
+        (folder/"INSTALL.txt").unlink()
+        with self.assertRaisesRegex(handoff.HandoffError, "Expected exactly"):
+            handoff.verify_handoff(self.root, "HEAD", "5090")
+
+    def test_verify_rechecks_git_blobs_even_when_sidecars_match_the_zip(self):
+        folder = self.prepare()
+        receipt_file = folder/"handoff.json"
+        receipt = json.loads(receipt_file.read_bytes())
+        archive = folder/receipt["archive"]
+        with zipfile.ZipFile(archive) as source:
+            entries = [(entry, source.read(entry)) for entry in source.infolist()]
+        with zipfile.ZipFile(archive, "w") as changed:
+            for entry, data in entries:
+                changed.writestr(entry, b"Changed guide\n" if entry.filename.endswith("/README.md") else data)
+        checksum = self.digest(archive)
+        receipt.update(archive_sha256=checksum, archive_bytes=archive.stat().st_size)
+        receipt_file.write_text(json.dumps(receipt), encoding="utf-8")
+        (folder/"SHA256.txt").write_text(f"{checksum} *{archive.name}\n", encoding="utf-8")
+        with self.assertRaisesRegex(handoff.HandoffError, "not the committed blob"):
+            handoff.verify_handoff(self.root, "HEAD", "5090")
+
+    def test_verify_refuses_a_changed_or_invalid_receipt(self):
+        folder = self.prepare()
+        path = folder/"handoff.json"
+        receipt = json.loads(path.read_bytes())
+        receipt["native_artifacts_verified"] = 0
+        path.write_text(json.dumps(receipt), encoding="utf-8")
+        with self.assertRaisesRegex(handoff.HandoffError, "verified archive metadata"):
+            handoff.verify_handoff(self.root, "HEAD", "5090")
+        path.write_text('{"target":"5090","target":"duplicated"}', encoding="utf-8")
+        with self.assertRaisesRegex(handoff.HandoffError, "unique keys"):
+            handoff.verify_handoff(self.root, "HEAD", "5090")
+
+    def test_install_notes_run_the_check_before_touchdesigner_when_packaged(self):
+        older = self.prepare()
+        self.assertNotIn("Show Transfer Check", (older/"INSTALL.txt").read_text(encoding="utf-8"))
+        for name in (handoff.SHOW_TRANSFER_TOOL, handoff.SHOW_TRANSFER_SOURCE):
+            self.write(name, "# Show Transfer Check fixture\n")
+        self.commit()
+        newer = self.prepare()
+        notes = (newer/"INSTALL.txt").read_text(encoding="utf-8")
+        self.assertIn('".imagefx/shows/YourShow.json"', notes)
+        self.assertLess(notes.index(handoff.SHOW_TRANSFER_TOOL), notes.index("Open TD_ImageFX_Library.toe"))
