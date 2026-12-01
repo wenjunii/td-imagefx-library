@@ -587,7 +587,9 @@ Keep a separate backup of both the JSON and its media. Relative media paths are
 resolved against the JSON's directory; relative projection mask images use the
 ImageFX checkout. Before moving a saved show between machines, run the local
 [Show Transfer Check](offline-handoff.md#check-a-saved-show) to identify missing
-or machine-specific file references. Save Show is separate from saving the TOE;
+or machine-specific file references. To copy only playback media into a private
+folder and relink a separate preview, use [Pack Show](offline-handoff.md#pack-a-saved-show).
+Save Show is separate from saving the TOE;
 rebuilding the library resets the built-in demo cue, but not your saved JSON.
 
 Show JSON files support up to **64 MiB** and **1,000 cues**. The budget includes

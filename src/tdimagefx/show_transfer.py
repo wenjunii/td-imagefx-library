@@ -35,8 +35,8 @@ def _remote_drive(path: Path) -> bool:
     return ctypes.windll.kernel32.GetDriveTypeW(ctypes.c_wchar_p(path.anchor)) == 4  # DRIVE_REMOTE
 
 
-def _probe(path: Path) -> tuple[str, str]:
-    """Stat a regular file, without traversing local links or remote drives."""
+def _probe(path: Path, *, directory: bool = False) -> tuple[str, str]:
+    """Inspect a file or directory without traversing local links or remote drives."""
     if _remote_drive(path):
         return "unchecked", "Mapped network drive; verify it separately."
     try:
@@ -48,6 +48,8 @@ def _probe(path: Path) -> tuple[str, str]:
         return "missing", "File was not found here."
     except (OSError, ValueError):
         return "unchecked", "Could not inspect this path."
+    if directory:
+        return ("found", "Directory exists here.") if stat.S_ISDIR(info.st_mode) else ("invalid", "Expected a directory.")
     if not stat.S_ISREG(info.st_mode):
         return "invalid", "Expected a file, not a directory or special entry."
     return "found", "File exists here; contents were not opened."
@@ -106,7 +108,7 @@ class _Inventory:
         found, detail = self.probes[target]
         return found, portability, detail
 
-    def file(self, cue: _Cue | None, area: str, role: str, raw: Any, usage: str, *,
+    def file(self, cue: _Cue | None, area: str, role: str, raw: Any, usage: str, *, field: tuple[str, ...],
              mask: bool = False, missing_selection: bool = False) -> None:
         """Report one role, including blanks only when the active selection needs one."""
         required = usage == "playback"
@@ -134,11 +136,11 @@ class _Inventory:
             level = "warning"
         else:
             level = "ok" if required else "info"
-        self.files.append({**self.location(cue, area), "role": role, "usage": usage, "path": raw,
+        self.files.append({**self.location(cue, area), "role": role, "usage": usage, "path": raw, "field": list(field),
                            "relative_to": "library" if mask else "show", "status": status,
                            "portability": portability, "level": level, "detail": detail})
 
-    def layer_files(self, cue, area, controls, files, active, roles, file_modes):
+    def layer_files(self, cue, area, controls, files, active, roles, file_modes, field):
         for prefix, label in roles:
             selected = controls.get(prefix + "source", "auto")
             enabled = active[prefix]
@@ -150,9 +152,10 @@ class _Inventory:
             blank_file = enabled and selected == "file" and not has_path
             # Auto with a blank field falls back to its input. An explicit File
             # with an empty field is transparent but does not fail native GO.
-            self.file(cue, area, label, raw, "playback" if uses_file else "inactive", missing_selection=blank_file)
+            self.file(cue, area, label, raw, "playback" if uses_file else "inactive",
+                      field=field + (prefix + "file",), missing_selection=blank_file)
 
-    def scan_look(self, cue: _Cue, area: str, look: dict, active: bool, *, branch: bool = False) -> None:
+    def scan_look(self, cue: _Cue, area: str, look: dict, active: bool, *, field=("look",)) -> None:
         modules = self.group(look, "modules", cue, area, active)
         toggles = self.group(look, "toggles", cue, area, active)
         layer_on = active and toggles.get("Layercompositeenabled", False)
@@ -160,7 +163,8 @@ class _Inventory:
         self.layer_files(cue, area, layer, self.group(look, "layer_files", cue, area, layer_on),
                          {"Backdrop": layer_on, "Top": layer_on},
                          (("Backdrop", "Layer Composite / Backdrop"), ("Top", "Layer Composite / Top")),
-                         ("auto", "file", "effects", "second", "transparent", "effects_a", "effects_b"))
+                         ("auto", "file", "effects", "second", "transparent", "effects_a", "effects_b"),
+                         field + ("layer_files",))
 
         force = self.group(look, "force_files", cue, area, active)
         for module, label in FLOW_LABELS.items():
@@ -175,8 +179,10 @@ class _Inventory:
             elif source not in ("recorded", "live"):
                 self.issue(cue, area, f"{role} has an unrecognized motion source.", on)
             recorded = on and source == "recorded"
-            self.file(cue, area, f"{role} cache", files.get("Dancecache", ""), "playback" if recorded else "inactive")
-            self.file(cue, area, f"{role} source video", files.get("Dancevideo", ""), "authoring" if recorded else "inactive")
+            self.file(cue, area, f"{role} cache", files.get("Dancecache", ""), "playback" if recorded else "inactive",
+                      field=field + ("force_files", module, "Dancecache"))
+            self.file(cue, area, f"{role} source video", files.get("Dancevideo", ""), "authoring" if recorded else "inactive",
+                      field=field + ("force_files", module, "Dancevideo"))
 
         on = active and toggles.get("Dancepuppetenabled", False)
         puppet = self.group(modules, "dance_puppet", cue, area, on)
@@ -190,15 +196,17 @@ class _Inventory:
         if characters not in tuple(PUPPET_RENDER):
             self.issue(cue, area, "Dance Puppet has an unrecognized character selection.", on)
         recorded = on and source == "recorded"
-        for selection, field in PUPPET_RENDER.items():
-            self.file(cue, area, f"Dance Puppet / {selection} RGBA movie", files.get(field, ""),
-                      "playback" if recorded and characters == selection else "inactive")
-        for field, label in (("Dancevideo", "source video"), ("Motioncache", "motion data"),
-                             ("Characterprofile", "character profile")):
-            self.file(cue, area, f"Dance Puppet / {label}", files.get(field, ""), "authoring" if on else "inactive")
+        for selection, name in PUPPET_RENDER.items():
+            self.file(cue, area, f"Dance Puppet / {selection} RGBA movie", files.get(name, ""),
+                      "playback" if recorded and characters == selection else "inactive",
+                      field=field + ("puppet_files", name))
+        for name, label in (("Dancevideo", "source video"), ("Motioncache", "motion data"),
+                            ("Characterprofile", "character profile")):
+            self.file(cue, area, f"Dance Puppet / {label}", files.get(name, ""), "authoring" if on else "inactive",
+                      field=field + ("puppet_files", name))
 
         branches = self.group(look, "branches", cue, area, active)
-        if branch:
+        if field != ("look",):
             if branches or "composition_files" in look or "image_composition" in modules:
                 self.issue(cue, area, "Nested A/B composition is not supported.", active)
             return
@@ -214,14 +222,14 @@ class _Inventory:
             activity = {"A": False, "B": False}
         self.layer_files(cue, area, composition, self.group(look, "composition_files", cue, area, any(activity.values())),
                          activity, (("A", "Two-Image Composition / A"), ("B", "Two-Image Composition / B")),
-                         ("auto", "file", "input", "transparent"))
+                         ("auto", "file", "input", "transparent"), field + ("composition_files",))
         for name, prefix in (("a_effects", "A"), ("b_effects", "B")):
             if name in branches:
                 area = f"Effects {prefix}"
                 child = self.group(branches, name, cue, area, activity[prefix])
-                self.scan_look(cue, area, child, activity[prefix], branch=True)
+                self.scan_look(cue, area, child, activity[prefix], field=field + ("branches", name))
 
-    def report(self, document: dict) -> dict[str, Any]:
+    def report(self, document: dict, *, include_masks=True) -> dict[str, Any]:
         visuals, stereo = [], []
         outputs: set[int] = set()
         inherits_routing = False
@@ -240,16 +248,18 @@ class _Inventory:
             if audio or (visual and cue["movie_audio"] and raw):
                 stereo.append(number)
             self.file(context, "Cue", "Audio media" if kind == "audio" else "Cue source media",
-                      raw, "playback" if audio or (visual and raw) else "inactive")
+                      raw, "playback" if audio or (visual and raw) else "inactive", field=("source",))
             if cue["look"]:
                 self.scan_look(context, "Main look", cue["look"], visual)
 
-        mapping = document["mapping"]
-        for output in (1, 2, 3):
-            prefix = f"Output{output}"
-            active = mapping.get(prefix + "maskenabled", False) and mapping.get(prefix + "maskshape") == "image"
-            self.file(None, "Projection mapping", f"Projector {output} / Image mask", mapping.get(prefix + "maskfile", ""),
-                      "playback" if active else "inactive", mask=True)
+        if include_masks:
+            mapping = document["mapping"]
+            for output in (1, 2, 3):
+                prefix = f"Output{output}"
+                active = mapping.get(prefix + "maskenabled", False) and mapping.get(prefix + "maskshape") == "image"
+                key = prefix + "maskfile"
+                self.file(None, "Projection mapping", f"Projector {output} / Image mask", mapping.get(key, ""),
+                          "playback" if active else "inactive", mask=True, field=("mapping", key))
 
         rows = self.files + self.issues
         return {"schema_version": 1, "show_file": str(self.show_file), "library_root": str(self.library_root),
@@ -263,17 +273,17 @@ class _Inventory:
                                   "stereo_audio_cues": stereo, "live_motion": self.live}}
 
 
-def check_show_transfer(show_file: Path, library_root: Path) -> dict[str, Any]:
-    """Check a saved show in place. Only the JSON is read; media is stat'ed."""
-    def local_path(path: Path) -> Path:
-        if _platform_specific_relative(path, os.fspath(path)):
-            raise ValidationError("Use a path native to this machine, starting in a known folder (not drive-relative).")
-        absolute = Path.cwd() / path
-        if _share_or_device(os.fspath(absolute)):
-            raise ValidationError("Use a local show file and ImageFX checkout, not a network share or device path.")
-        return absolute
+def local_transfer_path(path: Path) -> Path:
+    if _platform_specific_relative(path, os.fspath(path)):
+        raise ValidationError("Use a path native to this machine, starting in a known folder (not drive-relative).")
+    absolute = Path.cwd() / path
+    if _share_or_device(os.fspath(absolute)):
+        raise ValidationError("Use a local show file and ImageFX checkout, not a network share or device path.")
+    return absolute
 
-    show_file, library_root = local_path(show_file), local_path(library_root)
+
+def load_transfer_show(show_file: Path) -> tuple[Path, dict[str, Any]]:
+    show_file = local_transfer_path(show_file)
     if show_file.suffix.lower() != ".json":
         raise ValidationError("Choose a saved ImageFX show JSON file.")
     status, detail = _probe(show_file)
@@ -283,4 +293,20 @@ def check_show_transfer(show_file: Path, library_root: Path) -> dict[str, Any]:
         document = validate_show(load_json(show_file, max_bytes=MAX_SHOW_BYTES))
     except (ValueError, OverflowError, RecursionError) as exc:
         raise ValidationError("Cannot validate the saved ImageFX show document.") from exc
-    return _Inventory(show_file, library_root).report(document)
+    return show_file, document
+
+
+def inspect_show_transfer(show_file: Path, library_root: Path, *, include_masks: bool = True):
+    show_file, document = load_transfer_show(show_file)
+    report = inventory_show(document, show_file, library_root, include_masks=include_masks)
+    return document, report
+
+
+def inventory_show(document: dict, show_file: Path, library_root: Path, *, include_masks: bool = True):
+    """Check a validated show against the folders it will use at playback."""
+    return _Inventory(show_file, local_transfer_path(library_root)).report(document, include_masks=include_masks)
+
+
+def check_show_transfer(show_file: Path, library_root: Path) -> dict[str, Any]:
+    """Check a saved show in place. Only the JSON is read; media is stat'ed."""
+    return inspect_show_transfer(show_file, library_root)[1]

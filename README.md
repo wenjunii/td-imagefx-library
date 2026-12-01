@@ -590,7 +590,7 @@ cd td-imagefx-library
 
 The clean Windows release build used TouchDesigner `2025.32820` and validated all 96 current effects with 124 versioned effect `.tox` files, nineteen core `.tox` files, one library `.toe`, 96 previews, 96 visual baselines, and 96 benchmark samples.
 That build report contains zero shader, preview, or builder errors.
-A fresh repository run completed 995 tests successfully; Windows environments
+A fresh repository run completed 1012 tests successfully; Windows environments
 without symlink permissions may skip four link tests. The retired dance-driven
 backdrop remains source/test-only and is not installed in the main TOE.
 Install `requirements-test.txt` first (NumPy is used by motion-math tests, not by
@@ -635,6 +635,24 @@ projector setup are listed separately for the target. The report shows which
 folders it checks, and a clean local result does not verify playback on the
 destination. It does not copy media or edit the show. See
 [how to read the report](docs/offline-handoff.md#check-a-saved-show).
+
+### Pack a saved show for offline playback
+
+**Pack Show** previews what an enabled show needs, then optionally creates a
+private playback folder with relative paths and checksums. From PowerShell:
+
+```powershell
+py -3.11 tools/pack_show.py pack ".imagefx/shows/YourShow.json" --name your-show
+py -3.11 tools/pack_show.py pack ".imagefx/shows/YourShow.json" --name your-show --write
+py -3.11 tools/pack_show.py verify ".imagefx/show-packs/your-show"
+```
+
+The first command is a dry run that estimates disk space and reports blockers.
+Each required asset is copied once. The original show and media are not changed.
+This is a playback pack, not an
+authoring backup or an application ZIP. The preview is off-air only: use a
+separate [destination-calibrated copy](docs/offline-handoff.md#pack-a-saved-show)
+before rehearsing on a different workstation.
 
 ### Credential safety
 

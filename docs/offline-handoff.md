@@ -81,6 +81,56 @@ them local. Exit code `0` means no file blockers (warnings may remain), `1` mean
 there are blockers, and `2` means the show could not be read/parsed or CLI usage
 was invalid. A file's presence does not verify decoding or a real venue output.
 
+## Pack a saved show
+
+Use the current checkout's **Pack Show** command to prepare one saved show
+without moving the application or contacting another machine:
+
+```powershell
+py -3.11 tools/pack_show.py pack ".imagefx/shows/YourShow.json" --name your-show
+```
+
+Review the planned files, cue numbers, required/free space and blockers. Add
+`--write` to create `.imagefx/show-packs/your-show/` with `preview.show.json`, `media/`,
+and `manifest.json`. An existing pack is never replaced. Keep the folder
+intact when moving it, and recheck it from a trusted checkout with Pack Show:
+
+```powershell
+py -3.11 tools/pack_show.py verify ".imagefx/show-packs/your-show"
+```
+
+The copy keeps cue IDs/order, notes, timing, looks and content routing. It
+relinks enabled playback dependencies to relative paths, including active
+Layer Composite/A/B files, Dance Force caches and the selected Puppet movie.
+It leaves out inactive and authoring-only paths, such as the recordings used
+to generate motion caches. Keep the original saved show for full editing.
+Missing or unsupported playback inputs block creation. Camera workers, stereo
+devices and other workstation settings still have to be set up locally.
+
+**Do not load `preview.show.json` into a working calibrated Show Control
+session.** It is for off-air review: loading any show applies its saved
+mapping, including defaults for missing controls. Pack Show leaves out
+source projector calibration and masks. When ready to rehearse at the
+destination, save its working calibration to a separate Show Control JSON.
+From that machine's trusted Pack Show checkout, run the following using the
+destination's own saved show as the calibration source and the folder you
+actually copied. First omit `--write` to check what would happen:
+
+```powershell
+py -3.11 tools/pack_show.py prepare-target ".imagefx/show-packs/your-show" --projectors-from ".imagefx/shows/TargetCalibration.json" --write
+```
+
+This writes a new `target.show.json` next to the preview. It keeps the packed
+content routing and uses the destination's projector geometry, overlap, masks,
+and other output calibration. If an active target mask is missing, it refuses
+to write. Relative image masks still resolve from the destination checkout;
+they are not copied into the pack. The preview, source calibration JSON, and
+device settings remain unchanged. Rehearse the target copy with both blackouts
+on, audio off, and physical outputs closed before going on air.
+
+Keep the Pack Show folder private. It contains the actual show and media and
+must not be committed or added to the offline application ZIP.
+
 ## Install later, alongside the current copy
 
 1. Confirm it is safe to use the target machine, stop playback/recording, and
