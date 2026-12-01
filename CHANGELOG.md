@@ -6,6 +6,8 @@ All notable changes to TD ImageFX Library are recorded here. Package versions fo
 
 ### Added
 
+- Pack Show: dry-run a saved show, copy only its required playback assets to
+  a verified private folder, and prepare a separate destination-calibrated copy.
 - A read-only Show Transfer Check for saved shows. It reports missing playback
   files and machine-specific references by cue, including independent layers,
   motion assets, and projector masks, plus a device checklist for the target.
