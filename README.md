@@ -590,7 +590,7 @@ cd td-imagefx-library
 
 The clean Windows release build used TouchDesigner `2025.32820` and validated all 96 current effects with 124 versioned effect `.tox` files, nineteen core `.tox` files, one library `.toe`, 96 previews, 96 visual baselines, and 96 benchmark samples.
 That build report contains zero shader, preview, or builder errors.
-A fresh repository run completed 1012 tests successfully; Windows environments
+A fresh repository run completed 1014 tests successfully; Windows environments
 without symlink permissions may skip four link tests. The retired dance-driven
 backdrop remains source/test-only and is not installed in the main TOE.
 Install `requirements-test.txt` first (NumPy is used by motion-math tests, not by
@@ -608,16 +608,18 @@ The generated project targets TouchDesigner 2025. Validate the exact TouchDesign
 To prepare a copy for another machine without deploying it:
 
 ```console
-python tools/prepare_offline_handoff.py --revision 6b42ec60b0d67bd9a0f4c207609bc6b3e81d79d2 --target 5090
+python tools/prepare_offline_handoff.py --revision d86068fefe1fa065178f15709475881f02d6f73c --target 5090
 ```
 
 Replace the revision with the reviewed commit you want. The command packages
 the complete committed checkout, verifies the native build and archive hashes,
 and writes a ZIP, checksum and install notes under ignored
 `build/handoffs/<target>/<commit>/`. To recheck an already prepared bundle,
-run the same command with `--verify-only`. It compares the ZIP, checksum and
-receipt to the pinned local Git revision without recreating or extracting it.
-Neither mode connects to the target or copies local show data. See the
+run the same command with `--verify-only`. Use `--print-install` instead to
+verify and print the current install instructions for that pinned bundle
+without rewriting it. A private Pack Show folder travels separately from the
+application ZIP; use the destination's own calibration before loading shows.
+These modes do not connect to the target or copy private show data. See the
 [offline install and rollback checklist](docs/offline-handoff.md).
 
 ### Check a show before moving it

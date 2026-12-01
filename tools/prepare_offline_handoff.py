@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Collection
 import hashlib
 import json
 import os
@@ -33,6 +34,8 @@ BUILDER = "touchdesigner/scripts/build_project.py"
 PUBLIC_CONFIG = ".codex/config.toml.example"
 SHOW_TRANSFER_TOOL = "tools/check_show_transfer.py"
 SHOW_TRANSFER_SOURCE = "src/tdimagefx/show_transfer.py"
+PACK_SHOW_TOOL = "tools/pack_show.py"
+PACK_SHOW_SOURCE = "src/tdimagefx/show_pack.py"
 LOCAL_PARTS = {".git", ".imagefx", ".codex", ".venv", ".embody", "build", "env", "venv", "__pycache__"}
 PRIVATE_TYPES = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".mp3", ".wav", ".flac", ".aac",
                  ".onnx", ".safetensors", ".pt", ".pth", ".ckpt"}
@@ -169,29 +172,48 @@ def _verify_archive(path: Path, prefix: str, expected: dict[str, str]) -> tuple[
     return {"main_toe_sha256": digests[MAIN_TOE], "tracked_files": len(expected)}, len(recorded)
 
 
-def _instructions(archive: str, commit: str, *, show_transfer: bool) -> str:
-    check_show = (
-        "In the extracted checkout, run the Show Transfer Check on a target-local\n"
-        "test copy of the show before opening TouchDesigner (replace the example path):\n"
-        f'  py -3.11 {SHOW_TRANSFER_TOOL} ".imagefx/shows/YourShow.json"\n'
-        "Fix file blockers and review warnings. Media and image masks are separate.\n"
-    ) if show_transfer else ""
-    return (
-        f"Prepared locally from commit {commit}. Nothing was transferred.\n\n"
-        "When ready, stop playback on the destination and keep its working checkout,\n"
-        "show JSON, media, output mapping, motion workers and machine settings intact.\n"
-        f"Transfer {archive}, SHA256.txt, INSTALL.txt, and handoff.json.\n"
-        "Compare the ZIP to the known source SHA-256 before extraction.\n"
-        "On Windows, use Get-FileHash -Algorithm SHA256 with the transferred ZIP.\n"
-        "Extract to a separate folder and keep the entire checkout together.\n"
-        f"{check_show}"
-        "Open TD_ImageFX_Library.toe with both blackouts on, audio off and all\n"
-        "physical outputs closed. Load a target-local show without resaving it,\n"
-        "then test Pre-Show Check and Rehearsal Log off-air. Verify the actual\n"
-        "projectors, audio and any live workers separately before switching over.\n"
-        "If verification fails, close the new session and reopen the old checkout.\n"
-        "See docs/offline-handoff.md in checkouts that include the handoff tooling.\n"
-    )
+def _instructions(archive: str, commit: str, files: Collection[str]) -> str:
+    paths = set(files)
+    lines = [
+        f"Prepared locally from commit {commit}. Nothing was transferred.", "",
+        "When ready, stop playback on the destination and keep its working checkout,",
+        "show JSON, media, output mapping, motion workers and machine settings intact.",
+        f"Transfer {archive}, SHA256.txt, INSTALL.txt, and handoff.json.",
+        "Compare the ZIP to the known source SHA-256 before extraction.",
+        "On Windows, use Get-FileHash -Algorithm SHA256 with the transferred ZIP.",
+        "Extract to a separate folder and keep the entire checkout together.",
+    ]
+    if {PACK_SHOW_TOOL, PACK_SHOW_SOURCE, SHOW_TRANSFER_SOURCE} <= paths:
+        lines += [
+            "", "If using a private Pack Show folder:",
+            "Copy the complete show pack separately; it is not inside the application ZIP.",
+            "Save the destination's working projector calibration to a separate Show Control",
+            "JSON before changing checkouts. Keep its original calibration and masks intact.",
+            "From the extracted checkout, replace the example paths and run:",
+            f'  py -3.11 {PACK_SHOW_TOOL} verify ".imagefx/show-packs/YourShow"',
+            f'  py -3.11 {PACK_SHOW_TOOL} prepare-target ".imagefx/show-packs/YourShow" '
+            '--projectors-from ".imagefx/shows/TargetCalibration.json"',
+            "Resolve relative masks from the extracted checkout. After the dry run passes,",
+            "rerun prepare-target with --write. Load target.show.json, not preview.show.json.",
+            "Loading the preview in a calibrated session would reset missing calibration controls.",
+        ]
+    if {SHOW_TRANSFER_TOOL, SHOW_TRANSFER_SOURCE} <= paths:
+        lines += [
+            "", "If using an ordinary saved show JSON:",
+            "In the extracted checkout, run the Show Transfer Check on a target-local",
+            "test copy of the show before opening TouchDesigner (replace the example path):",
+            f'  py -3.11 {SHOW_TRANSFER_TOOL} ".imagefx/shows/YourShow.json"',
+            "Fix file blockers and review warnings. Media and image masks are separate.",
+        ]
+    lines += [
+        "", "Open TD_ImageFX_Library.toe with both blackouts on, audio off and all",
+        "physical outputs closed. Load the chosen target-local test copy, then run",
+        "Pre-Show Check and Rehearsal Log off-air. Verify the actual projectors,",
+        "audio and any live workers separately before switching over.",
+        "If verification fails, close the new session and reopen the old checkout.",
+        "See docs/offline-handoff.md in checkouts that include the handoff tooling.",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def _handoff_location(root: Path, revision: str, target: str) -> tuple[Path, str, Path]:
@@ -244,7 +266,7 @@ def prepare_handoff(root: Path, revision: str, target: str) -> Path:
         checksum = _checksum(archive)
         report = _receipt(archive, commit, target, checksum, facts, native_count)
         (stage / "SHA256.txt").write_text(f"{checksum} *{label}\n", encoding="utf-8")
-        instructions = _instructions(label, commit, show_transfer={SHOW_TRANSFER_TOOL, SHOW_TRANSFER_SOURCE} <= expected.keys())
+        instructions = _instructions(label, commit, expected.keys())
         (stage / "INSTALL.txt").write_text(instructions, encoding="utf-8")
         (stage / "handoff.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         reject_links(root, output)
@@ -252,8 +274,7 @@ def prepare_handoff(root: Path, revision: str, target: str) -> Path:
     return output
 
 
-def verify_handoff(root: Path, revision: str, target: str) -> Path:
-    """Recheck an existing bundle against a pinned local Git revision, without writes."""
+def _checked_handoff(root: Path, revision: str, target: str) -> tuple[Path, str, dict[str, str]]:
     root, commit, output = _handoff_location(root, revision, target)
     if not output.is_dir():
         raise HandoffError(f"No prepared handoff at {output}; nothing was created")
@@ -283,24 +304,36 @@ def verify_handoff(root: Path, revision: str, target: str) -> Path:
         raise HandoffError("ZIP SHA-256 or filename does not match SHA256.txt")
     if checksum != receipt.get("archive_sha256"):
         raise HandoffError("ZIP SHA-256 does not match handoff.json")
-    facts, native_count = _verify_archive(archive, f"td-imagefx-library-{output.name}/", _committed_files(root, commit))
+    expected = _committed_files(root, commit)
+    facts, native_count = _verify_archive(archive, f"td-imagefx-library-{output.name}/", expected)
     expected_receipt = _receipt(archive, commit, target, checksum, facts, native_count)
     if json.dumps(receipt, sort_keys=True) != json.dumps(expected_receipt, sort_keys=True):
         raise HandoffError("handoff.json does not match the verified archive metadata")
-    return output
+    return archive, commit, expected
+
+
+def verify_handoff(root: Path, revision: str, target: str) -> Path:
+    """Recheck an existing bundle against a pinned local Git revision, without writes."""
+    return _checked_handoff(root, revision, target)[0].parent
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", required=True, help="Local Git commit or ref to pin")
     parser.add_argument("--target", required=True, help="Short label, e.g. 5090 (not a network address)")
-    parser.add_argument("--verify-only", action="store_true", help="recheck the existing local bundle without changing it")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--verify-only", action="store_true", help="recheck the existing local bundle without changing it")
+    mode.add_argument("--print-install", action="store_true", help="verify and print current install guidance without rewriting the bundle")
     args = parser.parse_args(argv)
     action = verify_handoff if args.verify_only else prepare_handoff
     try:
+        if args.print_install:
+            archive, commit, files = _checked_handoff(ROOT, args.revision, args.target)
+            print(_instructions(archive.name, commit, files.keys()), end="")
+            return 0
         output = action(ROOT, args.revision, args.target)
     except (ValueError, OSError, SecurityError, zipfile.BadZipFile) as exc:
-        print(f"Handoff not {'verified' if args.verify_only else 'prepared'}: {exc}", file=sys.stderr)
+        print(f"Handoff not {'verified' if args.verify_only or args.print_install else 'prepared'}: {exc}", file=sys.stderr)
         return 1
     print(f"{'Verified' if args.verify_only else 'Prepared'} locally: {output}")
     return 0

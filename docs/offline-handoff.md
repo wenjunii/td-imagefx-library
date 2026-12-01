@@ -9,15 +9,15 @@ separate from the transfer.
 
 1. Identify a reviewed Git commit that contains a clean native build and its
    `docs/native-validation.json`. Keep the source checkout as-is. The full
-   commit below includes the offline handoff tooling and Show Transfer Check,
-   PRs #34 and #35:
+   commit below includes Show Transfer Check, handoff re-verification, and Pack
+   Show (PRs #35, #36, and #37):
 
    ```console
-   python tools/prepare_offline_handoff.py --revision 6b42ec60b0d67bd9a0f4c207609bc6b3e81d79d2 --target 5090
+   python tools/prepare_offline_handoff.py --revision d86068fefe1fa065178f15709475881f02d6f73c --target 5090
    ```
 
-2. Keep the four files created under `build/handoffs/5090/6b42ec60b0d6/`:
-   `ImageFX-5090-6b42ec60b0d6.zip`, `SHA256.txt`, `INSTALL.txt`, and
+2. Keep the four files created under `build/handoffs/5090/d86068fefe1f/`:
+   `ImageFX-5090-d86068fefe1f.zip`, `SHA256.txt`, `INSTALL.txt`, and
    `handoff.json`. The target label is only a folder name, not a device address.
    Nothing is transferred, activated, installed, or published.
 
@@ -35,7 +35,7 @@ From the original checkout, or another trusted Git checkout containing that
 revision and the prepared bundle under the same `build/handoffs/` path, run:
 
 ```console
-python tools/prepare_offline_handoff.py --revision 6b42ec60b0d67bd9a0f4c207609bc6b3e81d79d2 --target 5090 --verify-only
+python tools/prepare_offline_handoff.py --revision d86068fefe1fa065178f15709475881f02d6f73c --target 5090 --verify-only
 ```
 
 This compares the existing ZIP's size and SHA-256 with the sidecars and rechecks
@@ -43,6 +43,11 @@ its committed files, credential scan, and TOE/TOX integrity against the pinned
 revision. It works on previously prepared bundles without regenerating their
 notes. A missing or changed bundle fails the check; nothing is written or
 extracted. On Windows use `py -3.11` if `python` is older than 3.11.
+
+To see updated instructions for the tools in an already staged bundle, use
+`--print-install` instead of `--verify-only`. This runs the same verification
+and prints instructions to the terminal. It does not change `INSTALL.txt` or
+any other bundle file. Older revisions are only shown steps for bundled tools.
 
 ## Check a saved show
 
@@ -123,8 +128,9 @@ py -3.11 tools/pack_show.py prepare-target ".imagefx/show-packs/your-show" --pro
 This writes a new `target.show.json` next to the preview. It keeps the packed
 content routing and uses the destination's projector geometry, overlap, masks,
 and other output calibration. If an active target mask is missing, it refuses
-to write. Relative image masks still resolve from the destination checkout;
-they are not copied into the pack. The preview, source calibration JSON, and
+to write. Relative masks must be accessible from the extracted checkout, or
+relinked in a separate calibration copy. They are not copied into the pack.
+The preview, source calibration JSON, and
 device settings remain unchanged. Rehearse the target copy with both blackouts
 on, audio off, and physical outputs closed before going on air.
 
@@ -136,30 +142,38 @@ must not be committed or added to the offline application ZIP.
 1. Confirm it is safe to use the target machine, stop playback/recording, and
    make a target-local backup of the working checkout, show JSON, mappings and
    referenced media. Retain its display, audio, camera and worker configuration.
+   If using Pack Show, save a separate calibration show JSON from the working
+   destination checkout before switching to the new copy.
 2. Transfer the ZIP and its companion files. Before extraction, compare the
    SHA-256 to the value verified on the source machine and recorded in
    `SHA256.txt`. On Windows, run this in the ZIP's directory:
 
    ```powershell
-   Get-FileHash -LiteralPath '.\ImageFX-5090-6b42ec60b0d6.zip' -Algorithm SHA256
+   Get-FileHash -LiteralPath '.\ImageFX-5090-d86068fefe1f.zip' -Algorithm SHA256
    ```
 
    Stop if the hash differs. Extract to a separate folder; do not overwrite
    the working checkout or move the TOE away from its supporting files. The
    ZIP does not include Git history; the destination's hash check needs no Git.
-3. From the extracted checkout, run the [Show Transfer Check](#check-a-saved-show)
-   on a target-local test show JSON before opening TouchDesigner. Keep relative
-   media references valid by leaving the JSON and media in the same layout.
-   Resolve any missing media or mask images. Then open `TD_ImageFX_Library.toe`
-   from that checkout, keep both blackouts enabled, audio disabled, and physical
-   output windows closed, and point **Show File** at the test copy. Do not resave
-   the original show while checking.
-4. Run **Pre-Show Check** and confirm the correct GPU is selected. Exercise
+3. Choose the target-local test file from the extracted checkout:
+
+   - With a **private Pack Show folder**, copy it separately from the ZIP,
+     verify it, and [create `target.show.json`](#pack-a-saved-show) from the
+     destination's saved calibration. Do not load its `preview.show.json`
+     into the calibrated session.
+   - With an **ordinary saved show JSON**, run the
+     [Show Transfer Check](#check-a-saved-show) on its test copy. Keep relative
+     paths valid and resolve missing media or mask images before continuing.
+
+4. Open `TD_ImageFX_Library.toe` from the extracted checkout with both blackouts
+   enabled, audio off, and physical output windows closed. Point **Show File**
+   at the chosen test copy. Do not resave the original show while checking.
+5. Run **Pre-Show Check** and confirm the correct GPU is selected. Exercise
    **Rehearsal Log** on representative cues, then stop playback and any
    recording before saving. Verify that timeline and recorder drops remain
    separate. The archive only verifies the source build; it does not test
    the target's TouchDesigner/driver pair, CUDA workers, projectors or sound.
-5. Rehearse the actual outputs, audio and any separate motion workers before
+6. Rehearse the actual outputs, audio and any separate motion workers before
    promoting the new checkout. If something fails, close the new session
    without saving over the original show and reopen the previous TOE from its
    untouched checkout.
