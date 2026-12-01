@@ -1,4 +1,4 @@
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 from io import StringIO
 import json
@@ -233,3 +233,38 @@ class OfflineHandoffTests(unittest.TestCase):
         notes = (newer/"INSTALL.txt").read_text(encoding="utf-8")
         self.assertIn('".imagefx/shows/YourShow.json"', notes)
         self.assertLess(notes.index(handoff.SHOW_TRANSFER_TOOL), notes.index("Open TD_ImageFX_Library.toe"))
+
+    def test_pack_show_notes_require_all_runtime_files_and_use_target_copy(self):
+        files = {handoff.PACK_SHOW_TOOL, handoff.PACK_SHOW_SOURCE, handoff.SHOW_TRANSFER_SOURCE}
+        for name in files:
+            with self.subTest(missing=name):
+                self.assertNotIn("private Pack Show folder", handoff._instructions("fixture.zip", self.pinned, files - {name}))
+        files.add(handoff.SHOW_TRANSFER_TOOL)
+        notes = handoff._instructions("fixture.zip", self.pinned, files)
+        self.assertIn("Copy the complete show pack separately", notes)
+        self.assertIn("Load target.show.json, not preview.show.json.", notes)
+        self.assertLess(notes.index("pack_show.py verify"), notes.index("pack_show.py prepare-target"))
+        self.assertLess(notes.index("pack_show.py prepare-target"), notes.index("Open TD_ImageFX_Library.toe"))
+        self.assertIn("If using an ordinary saved show JSON:", notes)
+
+    def test_print_install_checks_the_pinned_archive_without_rewriting_legacy_notes(self):
+        for name in (handoff.PACK_SHOW_TOOL, handoff.PACK_SHOW_SOURCE, handoff.SHOW_TRANSFER_SOURCE, handoff.SHOW_TRANSFER_TOOL):
+            self.write(name, "# Pack Show fixture\n")
+        self.commit()
+        folder = self.prepare()
+        current = (folder/"INSTALL.txt").read_text(encoding="utf-8")
+        (folder/"INSTALL.txt").write_text("Original install guidance\n", encoding="utf-8")
+        before = {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in folder.iterdir()}
+        args = ["--revision", "HEAD", "--target", "5090", "--print-install"]
+        stdout, stderr = StringIO(), StringIO()
+        with patch.object(handoff, "ROOT", self.root), redirect_stdout(stdout):
+            self.assertEqual(handoff.main(args), 0)
+        self.assertIn("prepare-target", stdout.getvalue())
+        self.assertEqual(current, stdout.getvalue())
+        self.assertEqual(before, {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in folder.iterdir()})
+        (folder/"SHA256.txt").write_text("Wrong checksum\n", encoding="utf-8")
+        stdout = StringIO()
+        with patch.object(handoff, "ROOT", self.root), redirect_stdout(stdout), redirect_stderr(stderr):
+            self.assertEqual(handoff.main(args), 1)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("SHA-256", stderr.getvalue())
