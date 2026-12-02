@@ -9,15 +9,15 @@ separate from the transfer.
 
 1. Identify a reviewed Git commit that contains a clean native build and its
    `docs/native-validation.json`. Keep the source checkout as-is. The full
-   commit below includes Show Transfer Check, handoff re-verification, and Pack
-   Show (PRs #35, #36, and #37):
+   commit below includes Show Transfer Check, handoff re-verification, Pack
+   Show, and Rehearsal Review:
 
    ```console
-   python tools/prepare_offline_handoff.py --revision d86068fefe1fa065178f15709475881f02d6f73c --target 5090
+   python tools/prepare_offline_handoff.py --revision 3fe072858a102858696be8fc87dbbeb8c842d398 --target 5090
    ```
 
-2. Keep the four files created under `build/handoffs/5090/d86068fefe1f/`:
-   `ImageFX-5090-d86068fefe1f.zip`, `SHA256.txt`, `INSTALL.txt`, and
+2. Keep the four files created under `build/handoffs/5090/3fe072858a10/`:
+   `ImageFX-5090-3fe072858a10.zip`, `SHA256.txt`, `INSTALL.txt`, and
    `handoff.json`. The target label is only a folder name, not a device address.
    Nothing is transferred, activated, installed, or published.
 
@@ -35,7 +35,7 @@ From the original checkout, or another trusted Git checkout containing that
 revision and the prepared bundle under the same `build/handoffs/` path, run:
 
 ```console
-python tools/prepare_offline_handoff.py --revision d86068fefe1fa065178f15709475881f02d6f73c --target 5090 --verify-only
+python tools/prepare_offline_handoff.py --revision 3fe072858a102858696be8fc87dbbeb8c842d398 --target 5090 --verify-only
 ```
 
 This compares the existing ZIP's size and SHA-256 with the sidecars and rechecks
@@ -44,10 +44,11 @@ revision. It works on previously prepared bundles without regenerating their
 notes. A missing or changed bundle fails the check; nothing is written or
 extracted. On Windows use `py -3.11` if `python` is older than 3.11.
 
-To see updated instructions for the tools in an already staged bundle, use
-`--print-install` instead of `--verify-only`. This runs the same verification
-and prints instructions to the terminal. It does not change `INSTALL.txt` or
-any other bundle file. Older revisions are only shown steps for bundled tools.
+To see updated instructions for the tools in an already staged bundle, run
+the command with `--print-install` instead of `--verify-only` from the trusted
+source Git checkout with the updated handoff script. It runs the same
+verification and prints instructions to the terminal without changing
+`INSTALL.txt` or any other bundle file. It only shows steps for bundled tools.
 
 ## Check a saved show
 
@@ -149,7 +150,7 @@ must not be committed or added to the offline application ZIP.
    `SHA256.txt`. On Windows, run this in the ZIP's directory:
 
    ```powershell
-   Get-FileHash -LiteralPath '.\ImageFX-5090-d86068fefe1f.zip' -Algorithm SHA256
+   Get-FileHash -LiteralPath '.\ImageFX-5090-3fe072858a10.zip' -Algorithm SHA256
    ```
 
    Stop if the hash differs. Extract to a separate folder; do not overwrite
@@ -170,13 +171,24 @@ must not be committed or added to the offline application ZIP.
    at the chosen test copy. Do not resave the original show while checking.
 5. Run **Pre-Show Check** and confirm the correct GPU is selected. Exercise
    **Rehearsal Log** on representative cues, then stop playback and any
-   recording before saving. Verify that timeline and recorder drops remain
-   separate. The archive only verifies the source build; it does not test
-   the target's TouchDesigner/driver pair, CUDA workers, projectors or sound.
+   recording and use **Stop & Save Rehearsal Log**. If the extracted checkout
+   includes [Rehearsal Review](show-control.md#rehearsal-review), run:
+
+   ```powershell
+   py -3.11 tools/review_rehearsal.py --latest
+   ```
+
+   Review the log saved on the destination. If it was saved elsewhere,
+   replace `--latest` with its quoted local JSON path. Check cue and
+   transition performance and keep timeline drops separate from recorder
+   drops. A source-machine log is not evidence of target performance. Keep
+   logs private; they are not in the application ZIP or show pack.
+
 6. Rehearse the actual outputs, audio and any separate motion workers before
-   promoting the new checkout. If something fails, close the new session
-   without saving over the original show and reopen the previous TOE from its
-   untouched checkout.
+   promoting the new checkout. The archive verifies the source build; it does
+   not test the target's TouchDesigner/driver pair, CUDA workers, projectors or
+   sound. If something fails, close the new session without saving over the
+   original show and reopen the previous TOE from its untouched checkout.
 
 This is a workstation handoff, not the effect package release workflow. Use
 `tools/package_release.py` for installer/feed release candidates.

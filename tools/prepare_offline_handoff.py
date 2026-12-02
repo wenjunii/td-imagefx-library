@@ -36,6 +36,9 @@ SHOW_TRANSFER_TOOL = "tools/check_show_transfer.py"
 SHOW_TRANSFER_SOURCE = "src/tdimagefx/show_transfer.py"
 PACK_SHOW_TOOL = "tools/pack_show.py"
 PACK_SHOW_SOURCE = "src/tdimagefx/show_pack.py"
+REHEARSAL_REVIEW_TOOL = "tools/review_rehearsal.py"
+REHEARSAL_REVIEW_FILES = frozenset((REHEARSAL_REVIEW_TOOL, "src/tdimagefx/rehearsal_review.py",
+                                    "src/tdimagefx/rehearsal.py", SHOW_TRANSFER_SOURCE))
 LOCAL_PARTS = {".git", ".imagefx", ".codex", ".venv", ".embody", "build", "env", "venv", "__pycache__"}
 PRIVATE_TYPES = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".mp3", ".wav", ".flac", ".aac",
                  ".onnx", ".safetensors", ".pt", ".pth", ".ckpt"}
@@ -208,8 +211,18 @@ def _instructions(archive: str, commit: str, files: Collection[str]) -> str:
     lines += [
         "", "Open TD_ImageFX_Library.toe with both blackouts on, audio off and all",
         "physical outputs closed. Load the chosen target-local test copy, then run",
-        "Pre-Show Check and Rehearsal Log off-air. Verify the actual projectors,",
-        "audio and any live workers separately before switching over.",
+        "Pre-Show Check and Rehearsal Log off-air.",
+    ]
+    if REHEARSAL_REVIEW_FILES <= paths:
+        lines += [
+            "", "After stopping playback and any recording, use Stop & Save Rehearsal Log.",
+            "Run Rehearsal Review from the extracted checkout using the destination's log:",
+            f"  py -3.11 {REHEARSAL_REVIEW_TOOL} --latest",
+            "For a log saved elsewhere, replace --latest with its quoted local JSON path.",
+            "A source-machine log is not evidence of target performance. Keep logs private.",
+        ]
+    lines += [
+        "", "Verify the actual projectors, audio and any live workers separately before switching over.",
         "If verification fails, close the new session and reopen the old checkout.",
         "See docs/offline-handoff.md in checkouts that include the handoff tooling.",
     ]
