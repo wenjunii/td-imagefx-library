@@ -111,6 +111,31 @@ An off-air run can find playback or decoding trouble, but a cooked TouchDesigner
 frame does not confirm light reached a screen. Verify the actual routed outputs,
 refresh rate, and audio in the venue separately.
 
+#### Rehearsal Review
+
+From the project folder, after using **Stop & Save Rehearsal Log**:
+
+```powershell
+py -3.11 tools/review_rehearsal.py --latest
+```
+
+`--latest` selects the most recently modified Rehearsal Log in this checkout's
+`.imagefx/rehearsals/` folder. For a specific run, replace `--latest` with its quoted local JSON path
+from **Last Local Log**. Add `--limit 15` to show more entries (default 8, max
+50), or `--json` to print a machine-readable report. The tool does not modify
+the saved log or show file, start TouchDesigner, or send data anywhere. Reports
+can include cue names; keep them with your private show files.
+
+Read **Overall playback** for totals and **Playback and transitions to
+investigate** for replay priorities. Explicit cue errors come first, then
+timeline drops and the share of timed frames over budget. A phase indicates
+when the workload was slow, not which effect caused it. **GO timing** is
+context only; it can include planned waits and pauses. **Recordings** reports
+encoder drops separately; try the same passage without recording to distinguish
+the two. For a useful comparison, keep the cues, target FPS, render size, and
+output setup the same between runs. The starting setup appears when the log
+recorded it; it does not track later routing or blackout changes.
+
 ## Per-cue projection routing
 
 **Visual Output Channels** chooses the physical destinations separately from

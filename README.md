@@ -98,6 +98,13 @@ cue notes. Use **Open Rehearsal Log** for the in-session summary or **Last Local
 Log** to find the full JSON. See the [operator guide](docs/show-control.md#rehearsal-log)
 and [off-air verification](docs/control-validation.md#rehearsal-log--2026-11-27).
 
+After saving a log, run `py -3.11 tools/review_rehearsal.py --latest` from the
+project folder. **Rehearsal Review** shows which cues and transitions to replay
+first, keeps intentional waits separate from performance findings, and reports
+timeline and encoder drops independently. It reads only the saved log; it does
+not open TouchDesigner or change your show. See the [Rehearsal Review guide](docs/show-control.md#rehearsal-review)
+for using a specific saved log or printing a JSON report.
+
 Visual cues now warm up over **3 rendered frames** by default (adjustable 1–12)
 before becoming ready. Cue animation clocks are not advanced by this preparation.
 Live wall/review recording has **Live Render Warm-up**, default 2 seconds, before recording.
@@ -590,7 +597,7 @@ cd td-imagefx-library
 
 The clean Windows release build used TouchDesigner `2025.32820` and validated all 96 current effects with 124 versioned effect `.tox` files, nineteen core `.tox` files, one library `.toe`, 96 previews, 96 visual baselines, and 96 benchmark samples.
 That build report contains zero shader, preview, or builder errors.
-A fresh repository run completed 1014 tests successfully; Windows environments
+A fresh repository run completed 1029 tests successfully; Windows environments
 without symlink permissions may skip four link tests. The retired dance-driven
 backdrop remains source/test-only and is not installed in the main TOE.
 Install `requirements-test.txt` first (NumPy is used by motion-math tests, not by
