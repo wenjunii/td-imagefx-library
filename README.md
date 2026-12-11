@@ -133,6 +133,12 @@ previous mapping. Both modes work in cue looks, A/B layers and panoramic output.
 Dance Force activation now prepares recorded playback in the background and
 starts **Fade In** when it is ready, without blocking the pattern's render thread.
 A fresh-history gate prevents a previous force frame flashing on re-trigger.
+Recorded playback now samples Dance Force once per frame for both motion
+passes, reducing the cost of running two looks during a crossfade. Motion,
+glitter, and cue timing are unchanged. Existing prepared motion and cue looks
+work without any re-analysis or edits. In the saved project, two off-air
+5760 × 1080 runs of a three-second crossfade at a 60 FPS target each dropped one
+frame. See the [test scope and results](docs/control-validation.md#recorded-dance-force-playback--2026-12-11).
 The existing puppet also has a separate **Fade In** control after its trails.
 Older cues that predate these motion features now retain the matching main/A/B
 workflow's prepared local motion files when recalled or played. Effects remain
@@ -597,7 +603,7 @@ cd td-imagefx-library
 
 The clean Windows release build used TouchDesigner `2025.32820` and validated all 96 current effects with 124 versioned effect `.tox` files, nineteen core `.tox` files, one library `.toe`, 96 previews, 96 visual baselines, and 96 benchmark samples.
 That build report contains zero shader, preview, or builder errors.
-A fresh repository run completed 1030 tests successfully; Windows environments
+A fresh repository run completed 1031 tests successfully; Windows environments
 without symlink permissions may skip four link tests. The retired dance-driven
 backdrop remains source/test-only and is not installed in the main TOE.
 Install `requirements-test.txt` first (NumPy is used by motion-math tests, not by

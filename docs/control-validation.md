@@ -1,5 +1,22 @@
 # Control validation
 
+## Recorded Dance Force playback — 2026-12-11
+
+The two motion passes in Ink Dream, Brush, and Radial Flow now share one
+sample of the same 12 force vectors. In two matching off-air playback trials
+with a three-second crossfade and a 60 FPS target, the 4.5-second measurement
+window went from **81 timeline drops per run to 0–1**. Mean frame time went from
+**23.7 ms to 10.2 ms**. Four matched frames per module were bit-for-bit identical,
+including the rendered glitter and the motion fields. Force edits still took
+effect in the same frame.
+
+The clean TOE was rebuilt and reopened in TouchDesigner 2025.32820 on an RTX
+3080 Ti Laptop GPU. Both measured runs rendered a **5760 × 1080** panorama at
+a 60 FPS target. Each reported **one timeline drop** with mean frame times of
+**10.8–11.3 ms**. Both blackouts stayed on, with no audio, recording, or physical
+output windows. This is a short playback test, not a guarantee of venue or
+recording performance. Show files and prepared motion assets were not changed.
+
 ## Rehearsal Log — 2026-11-27
 
 Rebuilt and reopened the main TOE in TouchDesigner 2025.32820. The logger

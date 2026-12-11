@@ -275,3 +275,9 @@ def active(c):
     # its position after the force releases, rather than switching to old UVs.
     if float(c.par.Dancepush)==0 and float(c.par.Danceswirl)==0 and float(c.par.Danceacceleration)==0: return False
     return any(abs(v)>1e-9 for row in sample(c) for v in row[2:])
+
+
+def cook_uniforms(chop):
+    """Publish the sample once as 12 xy/velocity vec4s, at GPU precision."""
+    values = np.asarray(sample(chop.parent()), dtype=np.float32).reshape(48, 1)
+    chop.copyNumpyArray(values, baseName='force')

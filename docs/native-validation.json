@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-11-27T20:26:27.304164+00:00",
+  "generated_at": "2026-12-11T23:01:46.219463+00:00",
   "library_version": "0.3.0",
   "touchdesigner": {
     "version": "099",
@@ -37,8 +37,8 @@
     "touchdesigner/scripts/show_panel_layout.py": "60e917e0f6a62c2168e6609068974ee993c40b7bb3aef732aed7b47d35fa31c5",
     "touchdesigner/scripts/dance_puppet.py": "e3d9ba793409d1d75432206b49d70fa6c66153840a99802f13eae087e2a5fd81",
     "touchdesigner/scripts/dance_puppet_runtime.py": "b999b48cca242b55cecba576c0c8a62ca4cf5c70d1e0c5dc9a6942ed6d1a94c2",
-    "touchdesigner/scripts/dance_forces.py": "5cf26e6cdbaa54de248b9d5eac335c6cedecd18e2ce2470c2be639ca8b283982",
-    "touchdesigner/scripts/dance_forces_runtime.py": "fde1b8325784c19fd95b9530b1760d645931d4b620881b9aaa72b5705dff599d",
+    "touchdesigner/scripts/dance_forces.py": "9d8a3595e8370cffaec49c91a2f9da113b450295bdfb15e0a124d839fdccbf85",
+    "touchdesigner/scripts/dance_forces_runtime.py": "7795056ae6f9cf675c0b9154ce460de716f1889a24bcefe619fa9f1398ae4a06",
     "touchdesigner/scripts/dance_forces_math.py": "faf8c7f745d6d9d155711457c84f8bd2b2e2ddc3328a19699692798e508ee4b8",
     "touchdesigner/scripts/show_readiness.py": "3984014a0bf8e2ec118ef58e7d791f372d4df6b4320cd5c1e5560fabd0e035d0",
     "touchdesigner/scripts/show_rehearsal.py": "729c03f7ff8d8f15b12fd9412b748a26f72addbf009cc6c34c961c14c4eef3fb",
@@ -62,13 +62,13 @@
   "artifacts": [
     {
       "path": "TD_ImageFX_Library.toe",
-      "bytes": 2325412,
-      "sha256": "b9afaec6db45653e10b7a2ae6f2f0801bb0a1d3e9f7fe5c64941182c8ab5ede0"
+      "bytes": 2347596,
+      "sha256": "77a03ee8ea3e77a76b08160d9685b8196af7ba1542a3525310481e957a5a04fa"
     },
     {
       "path": "touchdesigner/core/TDImageFXLibrary.tox",
-      "bytes": 753208,
-      "sha256": "b1d46cf2615fc41023cb9b457a6cefcbbf4597d0df6d2f8d742a5ab4d7642590"
+      "bytes": 760616,
+      "sha256": "818e7a81c9e6190932e2fa16017bdc505359246e9e0875bb6caba475077d884e"
     },
     {
       "path": "touchdesigner/core/FxBrowser.tox",
@@ -122,18 +122,18 @@
     },
     {
       "path": "touchdesigner/core/InkDreamFlow.tox",
-      "bytes": 31790,
-      "sha256": "a57272b2565cf0931a44238201c749067b83c71d6a5f75defea19f23524ae89e"
+      "bytes": 32614,
+      "sha256": "49f0d62220e13473cfe82bfdb1d02be45ef3acac51e53f8f17d28cd356048a2f"
     },
     {
       "path": "touchdesigner/core/InkBrushFlow.tox",
-      "bytes": 33974,
-      "sha256": "a41c07d2999e8ab8d85de3b10515e7c0c4e85b4e6c133e2b7bc5f148f3c2378a"
+      "bytes": 34790,
+      "sha256": "2013519382205b88e543a53c94c59a9f795a073bebbdfeeea4758de9aeea279b"
     },
     {
       "path": "touchdesigner/core/InkRadialFlow.tox",
-      "bytes": 41350,
-      "sha256": "45979e63d3e897a0cc99eaa3e60067e8db1fbc92cd03121715553a6fd723e949"
+      "bytes": 42174,
+      "sha256": "2f75ee236047ebe36634161a2a25a9bc951d39c6088a9ef2db33f7fdbae97033"
     },
     {
       "path": "touchdesigner/core/LayerComposite.tox",
@@ -152,8 +152,8 @@
     },
     {
       "path": "touchdesigner/core/ImageComposition.tox",
-      "bytes": 480104,
-      "sha256": "4bc603a3961df2f7b5eee87c6d67738f50f4e3912da9681ffa95e208fd1153d1"
+      "bytes": 484920,
+      "sha256": "157363b6c3040c04e08db0c5e363fb2adc7f22e8304006198515241ca87ce212"
     },
     {
       "path": "touchdesigner/core/FxUpdater.tox",

@@ -4,6 +4,12 @@ All notable changes to TD ImageFX Library are recorded here. Package versions fo
 
 ## [Unreleased]
 
+### Performance
+
+- Share one recorded Dance Force sample per frame between the velocity and
+  material passes in Ink Dream, Brush, and Radial Flow. The existing motion,
+  glitter, transitions, and saved looks remain unchanged.
+
 ### Added
 
 - Pack Show: dry-run a saved show, copy only its required playback assets to
