@@ -261,8 +261,23 @@ class OfflineHandoffTests(unittest.TestCase):
         self.assertIn("A source-machine log is not evidence of target performance.", notes)
         self.assertIn("Keep logs private.", notes)
 
+    def test_recorded_force_notes_require_the_bundled_renderer_and_rehearse_on_target(self):
+        files = handoff.RECORDED_DANCE_FORCE_FILES | handoff.REHEARSAL_REVIEW_FILES
+        heading = "For cues using recorded Dance Force:"
+        for name in handoff.RECORDED_DANCE_FORCE_FILES:
+            with self.subTest(missing=name):
+                self.assertNotIn(heading, handoff._instructions("fixture.zip", self.pinned, files - {name}))
+        notes = handoff._instructions("fixture.zip", self.pinned, files)
+        self.assertIn("prepared motion JSON with the private show", notes)
+        self.assertIn("Playback does not need the original dancer video or another analysis run.", notes)
+        self.assertIn("destination's show canvas size and target FPS", notes)
+        self.assertIn("separately from encoder drops", notes)
+        self.assertLess(notes.index("Pre-Show Check and Rehearsal Log off-air"), notes.index(heading))
+        self.assertLess(notes.index(heading), notes.index("Stop & Save Rehearsal Log"))
+
     def test_print_install_checks_the_pinned_archive_without_rewriting_legacy_notes(self):
-        for name in {handoff.PACK_SHOW_TOOL, handoff.PACK_SHOW_SOURCE, handoff.SHOW_TRANSFER_TOOL} | handoff.REHEARSAL_REVIEW_FILES:
+        files = {handoff.PACK_SHOW_TOOL, handoff.PACK_SHOW_SOURCE, handoff.SHOW_TRANSFER_TOOL}
+        for name in files | handoff.REHEARSAL_REVIEW_FILES | handoff.RECORDED_DANCE_FORCE_FILES:
             self.write(name, "# Bundled tool fixture\n")
         self.commit()
         folder = self.prepare()
@@ -275,6 +290,7 @@ class OfflineHandoffTests(unittest.TestCase):
             self.assertEqual(handoff.main(args), 0)
         self.assertIn("prepare-target", stdout.getvalue())
         self.assertIn("tools/review_rehearsal.py --latest", stdout.getvalue())
+        self.assertIn("For cues using recorded Dance Force:", stdout.getvalue())
         self.assertEqual(current, stdout.getvalue())
         self.assertEqual(before, {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in folder.iterdir()})
         (folder/"SHA256.txt").write_text("Wrong checksum\n", encoding="utf-8")
