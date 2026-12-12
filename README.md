@@ -603,7 +603,7 @@ cd td-imagefx-library
 
 The clean Windows release build used TouchDesigner `2025.32820` and validated all 96 current effects with 124 versioned effect `.tox` files, nineteen core `.tox` files, one library `.toe`, 96 previews, 96 visual baselines, and 96 benchmark samples.
 That build report contains zero shader, preview, or builder errors.
-A fresh repository run completed 1031 tests successfully; Windows environments
+A fresh repository run completed 1032 tests successfully; Windows environments
 without symlink permissions may skip four link tests. The retired dance-driven
 backdrop remains source/test-only and is not installed in the main TOE.
 Install `requirements-test.txt` first (NumPy is used by motion-math tests, not by
@@ -618,22 +618,23 @@ The generated project targets TouchDesigner 2025. Validate the exact TouchDesign
 
 ### Prepare and verify an offline machine handoff
 
-To prepare a copy for another machine without deploying it:
+To prepare a copy for another machine without deploying it, pin a reviewed
+commit. This example includes Pack Show, Rehearsal Review, and the recorded
+Dance Force optimization (PRs #37–#41):
 
 ```console
-python tools/prepare_offline_handoff.py --revision 3fe072858a102858696be8fc87dbbeb8c842d398 --target 5090
+python tools/prepare_offline_handoff.py --revision 17f38146173074d83b0955c6bec91c836ed8d8a0 --target 5090
 ```
 
-Replace the revision with the reviewed commit you want. The command packages
-the complete committed checkout, verifies the native build and archive hashes,
-and writes a ZIP, checksum and install notes under ignored
-`build/handoffs/<target>/<commit>/`. To recheck an already prepared bundle,
-run the same command with `--verify-only`. Use `--print-install` instead to
-verify and print the current install instructions for that pinned bundle
-without rewriting it. When bundled, Rehearsal Review can check a log saved
-on the destination during an off-air rehearsal. A private Pack Show folder
-travels separately from the application ZIP; use the destination's own
-calibration before loading shows. Keep rehearsal logs private.
+The command verifies the complete committed checkout, including native build
+hashes, and writes the ZIP, `SHA256.txt`, `INSTALL.txt`, and `handoff.json`
+under ignored `build/handoffs/<target>/<commit>/`. For an existing bundle use
+`--verify-only`, or use `--print-install` to also see current instructions
+without rewriting it. A private Pack Show folder travels separately; use the
+destination's calibration and keep prepared Dance Force JSON with the show.
+Rehearse a recorded-force crossfade at the destination's canvas size and FPS.
+When bundled, Rehearsal Review summarizes the destination's own off-air log.
+Keep rehearsal logs private.
 These modes do not connect to the target or copy private show data. See the
 [offline install and rollback checklist](docs/offline-handoff.md).
 

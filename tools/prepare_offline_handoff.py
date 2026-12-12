@@ -39,6 +39,11 @@ PACK_SHOW_SOURCE = "src/tdimagefx/show_pack.py"
 REHEARSAL_REVIEW_TOOL = "tools/review_rehearsal.py"
 REHEARSAL_REVIEW_FILES = frozenset((REHEARSAL_REVIEW_TOOL, "src/tdimagefx/rehearsal_review.py",
                                     "src/tdimagefx/rehearsal.py", SHOW_TRANSFER_SOURCE))
+RECORDED_DANCE_FORCE_FILES = frozenset((
+    "touchdesigner/scripts/dance_forces.py",
+    "touchdesigner/scripts/dance_forces_runtime.py",
+    "touchdesigner/scripts/dance_forces_math.py",
+))
 LOCAL_PARTS = {".git", ".imagefx", ".codex", ".venv", ".embody", "build", "env", "venv", "__pycache__"}
 PRIVATE_TYPES = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".mp3", ".wav", ".flac", ".aac",
                  ".onnx", ".safetensors", ".pt", ".pth", ".ckpt"}
@@ -213,6 +218,16 @@ def _instructions(archive: str, commit: str, files: Collection[str]) -> str:
         "physical outputs closed. Load the chosen target-local test copy, then run",
         "Pre-Show Check and Rehearsal Log off-air.",
     ]
+    if RECORDED_DANCE_FORCE_FILES <= paths:
+        lines += [
+            "", "For cues using recorded Dance Force:",
+            "Keep the prepared motion JSON with the private show or its Pack Show folder.",
+            "Playback does not need the original dancer video or another analysis run.",
+            "With outputs closed, run a crossfade between two force-enabled cues at the",
+            "destination's show canvas size and target FPS. Check that the motion,",
+            "glitter and transition look right. Judge timeline drops from this rehearsal",
+            "separately from encoder drops; a source-machine benchmark is not a target test.",
+        ]
     if REHEARSAL_REVIEW_FILES <= paths:
         lines += [
             "", "After stopping playback and any recording, use Stop & Save Rehearsal Log.",

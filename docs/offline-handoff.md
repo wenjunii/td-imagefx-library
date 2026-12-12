@@ -10,14 +10,14 @@ separate from the transfer.
 1. Identify a reviewed Git commit that contains a clean native build and its
    `docs/native-validation.json`. Keep the source checkout as-is. The full
    commit below includes Show Transfer Check, handoff re-verification, Pack
-   Show, and Rehearsal Review:
+   Show, Rehearsal Review, and the recorded Dance Force optimization:
 
    ```console
-   python tools/prepare_offline_handoff.py --revision 3fe072858a102858696be8fc87dbbeb8c842d398 --target 5090
+   python tools/prepare_offline_handoff.py --revision 17f38146173074d83b0955c6bec91c836ed8d8a0 --target 5090
    ```
 
-2. Keep the four files created under `build/handoffs/5090/3fe072858a10/`:
-   `ImageFX-5090-3fe072858a10.zip`, `SHA256.txt`, `INSTALL.txt`, and
+2. Keep the four files created under `build/handoffs/5090/17f381461730/`:
+   `ImageFX-5090-17f381461730.zip`, `SHA256.txt`, `INSTALL.txt`, and
    `handoff.json`. The target label is only a folder name, not a device address.
    Nothing is transferred, activated, installed, or published.
 
@@ -35,7 +35,7 @@ From the original checkout, or another trusted Git checkout containing that
 revision and the prepared bundle under the same `build/handoffs/` path, run:
 
 ```console
-python tools/prepare_offline_handoff.py --revision 3fe072858a102858696be8fc87dbbeb8c842d398 --target 5090 --verify-only
+python tools/prepare_offline_handoff.py --revision 17f38146173074d83b0955c6bec91c836ed8d8a0 --target 5090 --verify-only
 ```
 
 This compares the existing ZIP's size and SHA-256 with the sidecars and rechecks
@@ -48,7 +48,9 @@ To see updated instructions for the tools in an already staged bundle, run
 the command with `--print-install` instead of `--verify-only` from the trusted
 source Git checkout with the updated handoff script. It runs the same
 verification and prints instructions to the terminal without changing
-`INSTALL.txt` or any other bundle file. It only shows steps for bundled tools.
+`INSTALL.txt` or any other bundle file. It only shows steps for bundled tools
+and features, so an existing archive does not need to be rebuilt for a guide
+update.
 
 ## Check a saved show
 
@@ -150,7 +152,7 @@ must not be committed or added to the offline application ZIP.
    `SHA256.txt`. On Windows, run this in the ZIP's directory:
 
    ```powershell
-   Get-FileHash -LiteralPath '.\ImageFX-5090-3fe072858a10.zip' -Algorithm SHA256
+   Get-FileHash -LiteralPath '.\ImageFX-5090-17f381461730.zip' -Algorithm SHA256
    ```
 
    Stop if the hash differs. Extract to a separate folder; do not overwrite
@@ -170,9 +172,16 @@ must not be committed or added to the offline application ZIP.
    enabled, audio off, and physical output windows closed. Point **Show File**
    at the chosen test copy. Do not resave the original show while checking.
 5. Run **Pre-Show Check** and confirm the correct GPU is selected. Exercise
-   **Rehearsal Log** on representative cues, then stop playback and any
-   recording and use **Stop & Save Rehearsal Log**. If the extracted checkout
-   includes [Rehearsal Review](show-control.md#rehearsal-review), run:
+   **Rehearsal Log** on representative cues. For recorded Dance Force, keep
+   the prepared motion JSON with the private test show or Pack Show folder and
+   verify its path on the target. Playback does not require the original
+   dancer video or another analysis run. With outputs still closed, rehearse a
+   crossfade between two force-enabled cues at the target's actual canvas size
+   and FPS. Check the motion, glitter, and transition on the target.
+
+   Stop playback and any recording and use **Stop & Save Rehearsal Log**.
+   If the extracted checkout includes
+   [Rehearsal Review](show-control.md#rehearsal-review), run:
 
    ```powershell
    py -3.11 tools/review_rehearsal.py --latest
