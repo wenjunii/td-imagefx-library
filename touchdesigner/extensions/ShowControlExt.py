@@ -22,6 +22,8 @@ class ShowControlExt:
         self.document = show.validate_show(json.loads(ownerComp.op("show_data").text))
         self.engine = show.CueEngine(self.document["cues"], self)
         self.prepared = {}
+        self._auto_issue = None
+        self._preload_skips = 0
         self.tracks = {}
         self.audio = {}
         self.automations = {}
@@ -182,6 +184,7 @@ class ShowControlExt:
         cue = self.document["cues"][index]
         status = self._cue_display_state(cue)
         state = {"running": "PLAY", "fading": "FADE", "paused": "PAUSE", "held": "HOLD",
+                 "preparing": "PREP", "loaded": "READY", "idle": "IDLE",
                  "waiting": "WAIT", "error": "ERROR", "replaced": "done", "completed": "DONE"}.get(status, status)
         outputs=self.model.cue_output_channels(cue) if cue['kind']=='visual' else None
         destination=(' >P'+''.join(map(str,outputs))) if outputs is not None else ''
@@ -207,13 +210,21 @@ class ShowControlExt:
                 return "replaced"
         elif cue_id in self.engine.active:
             return "paused" if self.engine.state == "paused" else "running"
+        item = getattr(self, "prepared", {}).get(cue_id)
+        issue = getattr(self, "_auto_issue", None)
+        if (item and item.get("error")) or (issue and issue[0] == cue_id):
+            return "error"
+        if item and item.get("loading"):
+            return "preparing"
         if cue_id in self.engine.pending:
             return "waiting"
         if cue["kind"] == "blackout" and cue_id in self.engine.completed_blackouts:
             return "completed"
-        if cue_id in getattr(self, "prepared", {}):
+        if item is not None:
             return "loaded"
-        return "ready" if cue["enabled"] else "disabled"
+        if not cue["enabled"]:
+            return "disabled"
+        return "idle" if cue["kind"] == "visual" else "ready"
 
     def CueRowStyle(self, row):
         index = (int(self._p("Cuepage")) - 1) * 12 + row
@@ -222,6 +233,8 @@ class ShowControlExt:
         state = self._cue_display_state(self.document["cues"][index]) if valid else "empty"
         colors = {"running": (.08, .42, .23), "fading": (.08, .42, .23),
                   "paused": (.55, .32, .04), "held": (.07, .31, .36),
+                  "preparing": (.36, .24, .07), "loaded": (.09, .33, .53),
+                  "waiting": (.33, .22, .40),
                   "error": (.50, .09, .12), "disabled": (.10, .10, .11)}
         color = colors.get(state, (.10, .24, .48) if selected else (.18, .18, .20))
         return {"state": state, "selected": selected, "color": color}
@@ -456,6 +469,17 @@ class ShowControlExt:
         self.SelectCue(index + 1)
         self._status("Captured the demo modules and eight-slot rack into this cue")
 
+    def _capture_force_files(self, demo, *, active=False, modules=None, toggles=None):
+        files = {}
+        for name in self.model.FLOW_MODULES:
+            module = demo.op(name)
+            if module is not None and module.par['Dancecache'] is not None:
+                files[name] = {p: module.par[p].eval() for p in ('Dancevideo', 'Dancecache')}
+        if files:
+            return self.model.resolve_force_files(files, project.folder,
+                modules=modules, toggles=toggles, active=active)
+        return None
+
     def _capture_look(self, demo, active=True, capture_animation=False):
         """Static controls for comparisons; commits also capture effective clocks."""
         look = {"toggles": {name: bool(demo.par[name]) for name in self.model.TOGGLES if demo.par[name] is not None}, "modules": {}}
@@ -494,14 +518,9 @@ class ShowControlExt:
                                     module.fetch(self.model.INK_FIELD_CLOCK_KEY, None, search=False))
             look["animation"] = clocks
         look["order"] = demo.op("workflow").module.current(demo)
-        force_files = {}
-        for name in self.model.FLOW_MODULES:
-            module = demo.op(name)
-            if module is not None and module.par['Dancecache'] is not None:
-                force_files[name] = {p:module.par[p].eval() for p in ('Dancevideo','Dancecache')}
+        force_files = self._capture_force_files(demo, modules=look['modules'], toggles=look['toggles'], active=active)
         if force_files:
-            look['force_files'] = self.model.resolve_force_files(force_files,project.folder,
-                modules=look['modules'],toggles=look['toggles'],active=active)
+            look['force_files'] = force_files
         puppet=demo.op('dance_puppet')
         if puppet is not None:
             look['puppet_files']=self.model.resolve_puppet_files(
@@ -846,11 +865,13 @@ class ShowControlExt:
             parameter.isNumber or parameter.isToggle or parameter.isMenu
         )
 
-    def _validate_assignment(self, component, name, value):
+    def _validate_assignment(self, component, name, value, custom_names=None):
         parameter = getattr(component.par, name, None)
         # Par equality evaluates values (including unrelated expressions), not
         # parameter identity. Check names instead, without cooking status fields.
-        if not self._safe_parameter(parameter) or name not in {p.name for p in component.customPars}:
+        if custom_names is None:
+            custom_names = {p.name for p in component.customPars}
+        if not self._safe_parameter(parameter) or name not in custom_names:
             raise ValueError("Unsafe or unknown parameter: " + name)
         if parameter.isMenu:
             if value not in parameter.menuNames:
@@ -875,6 +896,7 @@ class ShowControlExt:
     def _apply_look_steps(self, deck, look, template=None, active=True, media_source=None):
         branch=bool(deck.fetch("imagefx_branch",False))
         self.model.validate_look_media(look,Path(self._p("Showfile")).resolve().parent,active=active,branch=branch)
+        yield
         if set(look) - {"toggles", "modules", "rack", "layer_files", "order", "composition_files", "branches", "animation", "puppet_files", "force_files"}:
             raise ValueError("Unknown look fields")
         # Pre-feature cues have no motion media block. Seed passive local files
@@ -910,9 +932,12 @@ class ShowControlExt:
         for module_name in self.model.MODULES:
             module = deck.op(module_name)
             if module is None: continue
-            for parameter in module.customPars:
+            defaults = template.op(module_name).par
+            for index, parameter in enumerate(module.customPars):
                 if self._safe_parameter(parameter) and parameter.name not in {"Enabled", "Autotime", "Manualtime"}:
-                    parameter.val = template.op(module_name).par[parameter.name].eval()
+                    parameter.val = defaults[parameter.name].eval()
+                if index % 32 == 31:
+                    yield
             # Enabled belongs to the deck's routing, not its saved effect values.
             # Assigning .val here previously replaced the expression with False.
             # Repair it on reused decks too, including decks made by older builds.
@@ -945,10 +970,16 @@ class ShowControlExt:
         for module_name, parameters in look.get("modules", {}).items():
             if module_name not in self.model.MODULES or deck.op(module_name) is None or not isinstance(parameters, dict):
                 raise ValueError("Unknown module in look")
-            for name, value in parameters.items():
+            module = deck.op(module_name)
+            # A module's controls are fixed while its deck is disarmed. Avoid
+            # re-enumerating hundreds of TD parameters for every single value.
+            custom_names = {p.name for p in module.customPars}
+            for index, (name, value) in enumerate(parameters.items()):
                 if name in {"Enabled", "Time", "Autotime", "Manualtime"}:
                     raise ValueError("Look may not override cue-owned timing/routing")
-                self._assign(deck.op(module_name), name, value)
+                self._validate_assignment(module, name, value, custom_names).val = value
+                if index % 32 == 31:
+                    yield
             yield
         deck.op("fx_rack").ImportPreset(look.get("rack", self._default_rack))
         yield
@@ -1107,6 +1138,85 @@ class ShowControlExt:
         source.outputConnectors[0].connect(deck.op("fixture_image_b").inputConnectors[0])
         return deck
 
+    def _discard_automatic(self, item):
+        """Release only our speculative deck. Never stop a cue or disarm a follow."""
+        self.prepared.pop(item["cue"]["id"], None)
+        item.pop("steps", None)
+        self._halt_deck(item)
+
+    def _claim_standby(self, cue):
+        """GO (including automatic GO), Go Back and manual preload outrank guesses."""
+        if cue["kind"] != "visual":
+            return
+        if getattr(self, "_auto_issue", None) and self._auto_issue[0] == cue["id"]:
+            self._auto_issue = None
+        for item in list(self.prepared.values()):
+            if not item.get("automatic") or item["track"] != cue["track"]:
+                continue
+            if item["cue"]["id"] == cue["id"]:
+                item.pop("automatic")
+                item.pop("suspended", None)
+                item["prepare_started"] = time.monotonic()
+            else:
+                self._discard_automatic(item)
+
+    def _auto_preload(self):
+        """One revocable visual standby. No GO, clock, selection or document writes."""
+        engine = self.engine
+        cue = None
+        if engine.state != "stopped" and getattr(self.ownerComp.par, "Autopreload", False):
+            index = engine.selected
+            if self._notes_go_anchor and engine.navigation_index is not None:
+                index = max(index, engine.navigation_index + 1)
+            cue = self.model.automatic_visual(engine.cues, index)
+            if cue and (cue["id"] in engine.triggered or cue["id"] in engine.errors
+                        or any(d["cue"]["id"] == cue["id"] for d in self.tracks.values())):
+                cue = None
+        target = cue["id"] if cue else None
+        if self._auto_issue and self._auto_issue[0] != target:
+            self._auto_issue = None
+        for item in list(self.prepared.values()):
+            if item.get("automatic") and item["cue"]["id"] != target:
+                self._discard_automatic(item)
+        if (not cue or self._auto_issue or target in self.prepared
+                or not (self.tracks or engine.active or engine.completed_blackouts)
+                or self._defer_background() or self._look_edit is not None
+                or any(i.get("track") == cue["track"] or i.get("loading") for i in self.prepared.values())):
+            return
+        try:
+            self._prepare(cue)
+            self.prepared[target]["automatic"] = True
+        except self.model.CuePreparationBusy:
+            return
+        except Exception as exc:
+            self._auto_issue = (target, str(exc))
+
+    def _defer_background(self):
+        return (self.engine.state != "running" or self.engine.pending or self._level_fades
+                or any(d.get("fading") for d in self.tracks.values()))
+
+    def _standby_status(self):
+        numbers = {cue["id"]: n for n, cue in enumerate(self.document["cues"], 1)}
+        if self._auto_issue:
+            cue_id, message = self._auto_issue
+            return "AUTO {:03d} ERROR: {}".format(numbers[cue_id], message[:120])
+        rows = []
+        for cue_id, item in self.prepared.items():
+            if "deck" not in item:
+                continue
+            state = "PREP" if item.get("loading") else "READY"
+            if item.get("error"):
+                state = "ERROR: " + item["error"][:100]
+            elif cue_id in self.engine.pending and not item.get("loading"):
+                state = "WAIT"
+            rows.append("{}{:03d} {}".format("AUTO " if item.get("automatic") else "",
+                                             numbers[cue_id], state))
+        if rows:
+            return " | ".join(rows)
+        if self.engine.pending:
+            return "WAIT | Pre-wait or track busy"
+        return "Auto | No standby" if self._p("Autopreload") else "Manual preload"
+
     def prepare(self, cue):
         self._guard_no_look_edit(allow_running=True)
         if cue["id"] in self.engine.active or any(
@@ -1114,6 +1224,7 @@ class ShowControlExt:
         ):
             raise ValueError("Cue is already running or held; stop it before preloading again")
         try:
+            self._claim_standby(cue)
             self._prepare(cue)
         except self.model.CuePreparationBusy:
             # No resources were changed. In particular, do not disturb the
@@ -1129,6 +1240,7 @@ class ShowControlExt:
         track = self.tracks.get(cue["track"])
         if cue["kind"] == "visual" and track and track.get("fading"):
             raise ValueError("Wait for this track's crossfade to finish before Go Back")
+        self._claim_standby(cue)
         # An explicitly preloaded target is already a fresh standby.
         if cue["id"] in self.prepared:
             return
@@ -1205,7 +1317,9 @@ class ShowControlExt:
 
     def _prepare_visual_steps(self, item, path):
         cue, deck = item["cue"], item["deck"]
-        yield from self._apply_look_steps(deck, self._prepare_cue_look(deck,cue["look"]))
+        look = self._prepare_cue_look(deck, cue["look"])
+        yield
+        yield from self._apply_look_steps(deck, look)
         self._set_deck_resolution(deck, cue)
         movie = self._load_deck_media(deck, cue, path)
         item["movie"] = movie
@@ -1216,6 +1330,7 @@ class ShowControlExt:
         # Decode and compile before publishing the deck. The old cue remains
         # selected throughout preparation, including shader/media warm-up.
         while not self._media_ready(item):
+            item["decode_frame"] = absTime.frame
             yield
         yield from self._warm_prepared_deck(item)
         errors = deck.errors(recurse=True)
@@ -1261,32 +1376,74 @@ class ShowControlExt:
             while absTime.frame <= item['warm_frame']:
                 yield
 
+    def _preload_budget(self, background):
+        engine = getattr(self, "engine", None)
+        if not engine or engine.state != "running" or not getattr(self.ownerComp.par, "Adaptivepreload", False):
+            return 4.0
+        try:
+            perf = self.ownerComp.op("readiness_performance")
+            perf.cook()
+            timing, drops = perf["msec"], perf["dropped_frames"]
+            frame_ms = float(timing[0]) if timing is not None else None
+            dropped = drops is not None and float(drops[0]) > 0
+            rate = max(float(self._p("Targetfps")), float(self.ownerComp.time.rate))
+            return self.model.preload_budget_ms(rate, frame_ms, dropped, background=background)
+        except Exception:
+            # Missing diagnostics must not prevent playback.
+            return 1.0 if background else 2.0
+
     def _service_preloads(self):
-        # One shared 4ms CPU budget, not one budget per track. An indivisible
-        # decoder/GPU operation can take longer; ready is never advertised early.
-        deadline = time.perf_counter() + 0.004
-        for item in list(self.prepared.values()):
-            if not item.get("loading") or item.get("error"):
-                continue
+        # One shared CPU time slice. Native decoder/GPU calls are indivisible.
+        if getattr(self, "engine", None) is not None:
+            self._auto_preload()
+        loading = [i for i in self.prepared.values() if i.get("loading") and not i.get("error")]
+        if not loading:
+            return
+        explicit = [i for i in loading if not i.get("automatic")]
+        deferred = bool(explicit) or self._defer_background()
+        for item in loading:
+            if item.get("automatic"):
+                if deferred:
+                    item.setdefault("suspended", time.monotonic())
+                elif "suspended" in item:
+                    item["prepare_started"] += time.monotonic() - item.pop("suspended")
+        if not explicit and deferred:
+            return
+        pending = getattr(getattr(self, "engine", None), "pending", {})
+        work = sorted(explicit or loading, key=lambda i: i["cue"]["id"] not in pending)
+        budget = self._preload_budget(not explicit)
+        if budget <= 0:
+            self._preload_skips += 1
+            if self._preload_skips < 4:
+                return
+            budget = 0.25
+        self._preload_skips = 0
+        deadline = time.perf_counter() + budget / 1000.
+        for item in work:
             try:
                 if time.monotonic() - item.get('prepare_started', time.monotonic()) > 90:
                     raise ValueError('Cue preload timed out after 90 seconds; check media/decoder and retry')
                 while time.perf_counter() < deadline:
                     next(item["steps"])
-                    # Warm-up must span actual TD frames, not just generator steps.
-                    if item.get("warm_frame") == absTime.frame:
+                    # Do not busy-poll a decoder or count repeated cooks as frames.
+                    if absTime.frame in (item.get("warm_frame"), item.get("decode_frame")):
                         break
             except StopIteration:
                 item.pop("steps", None)
                 item["loading"] = False
-                self._status("Ready: " + item["cue"]["name"] + "; GO starts the prepared look")
+                if not item.get("automatic"):
+                    self._status("Ready: " + item["cue"]["name"] + "; GO starts the prepared look")
             except Exception as exc:
                 item["error"] = str(exc)
                 item["loading"] = False
                 item.pop("steps", None)
-                self._halt_deck(item)
-                self._release_audio(item["cue"]["id"])
-                self._status("Preload error: " + str(exc))
+                if item.get("automatic"):
+                    self._auto_issue = (item["cue"]["id"], str(exc))
+                    self._discard_automatic(item)
+                else:
+                    self._halt_deck(item)
+                    self._release_audio(item["cue"]["id"])
+                    self._status("Preload error: " + str(exc))
             if time.perf_counter() >= deadline:
                 break
 
@@ -1533,6 +1690,12 @@ class ShowControlExt:
             reason = "puppet motion restarts at the opening frame"
         if reason is None:
             try:
+                # Different force clips require the same crossfade as the full
+                # planner. Confirm the live paths (including edits) first, so
+                # this case does not snapshot six workflows on the GO frame.
+                if (old["cue"]["look"].get("force_files") != cue["look"].get("force_files")
+                        and self._capture_force_files(old["deck"]) != self._capture_force_files(item["deck"])):
+                    raise ValueError("Routing, order or media changed")
                 before = self._capture_look(old["deck"], active=False)
                 after = self._capture_look(item["deck"], active=False)
                 before["animation"] = old["deck"].fetch("imagefx_look_animation", {}, search=False)
@@ -1799,6 +1962,8 @@ class ShowControlExt:
                     item[key].destroy()
 
     def stop_all(self):
+        self._auto_issue = None
+        self._preload_skips = 0
         self.StopLiveLook()
         for item in list(self.audio.values()):
             self.stop_cue(item["cue"])
@@ -1901,7 +2066,14 @@ class ShowControlExt:
         index = int(self._p("Selectedcue")) - 1
         if 0 <= index < len(self.document["cues"]):
             self.prepare(self.document["cues"][index])
-            self._status("Preparing selected cue off-air; GO waits until the look and media are ready")
+            cue = self.document["cues"][index]
+            item = self.prepared[cue["id"]]
+            if item.get("error"):
+                self._status("Preload error: " + item["error"])
+            elif item.get("deck") and not item.get("loading"):
+                self._status("Ready: " + cue["name"] + "; GO starts the prepared look")
+            else:
+                self._status("Preparing selected cue off-air; GO waits until the look and media are ready")
 
     def _preflight_media(self):
         problems = []
@@ -2114,6 +2286,8 @@ class ShowControlExt:
         self.ownerComp.op("cue_text").text = "\n".join(lines)
         self.ownerComp.par.Showtime = self.engine.elapsed
         self.ownerComp.par.Transport = self.engine.state
+        if getattr(self.ownerComp.par, "Standbystatus", None) is not None:
+            self.ownerComp.par.Standbystatus = self._standby_status()
         for row in range(12):
             style = self.CueRowStyle(row)
             button = self.ownerComp.op("cue_row_{}".format(row))

@@ -1,5 +1,30 @@
 # Control validation
 
+## Smart Auto-Preload — 2026-12-12
+
+Reopened the clean TOE in TouchDesigner 2025.32820. A disposable Show Control
+copy passed **221 checks** covering cue and note row colors, selection, PREP →
+READY → WAIT, reuse of the prepared deck on GO, three playback tracks, pause,
+resume, Go Back, hold and Stop All. The test removed its sandbox.
+
+For the off-air timing comparison, the same saved build played two panoramic
+looks with recorded Dance Force, glitter and a three-second crossfade at
+**5760 × 1080**, targeting 60 FPS. After one cold run, the four trials used
+load-on-GO, smart, smart, load-on-GO, in that order. Both preload options
+were off for load-on-GO and on for smart. No manual preload was used.
+
+| Mode | GO to first rendered frame | Timeline drops during the crossfade |
+| --- | --- | --- |
+| Load on GO | 250 ms, 219 ms | 0, 0 |
+| Smart, already READY | 32 ms, 32 ms | 0, 0 |
+
+The two warmed smart runs prepared the next look in 385 and 370 ms while
+the first was playing, with no timeline drops in that interval. The first
+cold preparation did drop **14 timeline frames**. Rehearse cold media and
+shaders off-air first. Both blackouts stayed on; no audio, recording, or
+physical output windows were enabled. These are internal render timings,
+not projector latency or a sustained playback guarantee.
+
 ## Recorded Dance Force playback — 2026-12-11
 
 The two motion passes in Ink Dream, Brush, and Radial Flow now share one

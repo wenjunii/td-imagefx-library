@@ -77,6 +77,37 @@ change its saved parameters. A stalled visual preload reports an error after 90
 seconds without stopping the current track. It is a readiness improvement, not
 a guarantee that an expensive shader/decoder can never stall a frame.
 
+### Smart Auto-Preload
+
+1. In **Transport**, enable **Smart Auto-Preload** (default off). Leave
+   **Adaptive Preload Budget** on for rehearsal. These are local project
+   controls, not cue settings; loading an older show needs no conversion.
+2. Select the first visual, press **Preload Selected**, and wait for **READY**.
+   Press GO or Space. After playback starts and the fade finishes, ImageFX
+   tries to prepare the next selected visual without triggering it.
+3. Watch **Visual Standby** and the cue list. **IDLE** means no deck is
+   prepared, **PREP** means preparation is in progress, **READY** means visual
+   warm-up has finished, **WAIT** is a requested cue waiting for timing or a
+   track, and **ERROR** needs attention. READY does not certify physical output.
+   GO during PREP takes over that same work and waits for readiness.
+
+Only one cue is prepared automatically. Disabled rows are skipped. The player
+doesn't look past an enabled nonvisual action, a movie with embedded audio
+enabled, or a live camera look. Use manual Preload for those. Pause, a pending
+request, a fade, and manual loading defer background work. Auto-preload never
+fires a cue, moves the selection, advances a recorded puppet, or opens audio
+or projector windows. Changing selection or turning it off releases only the
+automatic reservation. Explicit Preload, GO, Go Back, timestamps and automatic
+triggers can reclaim that slot. A failed prediction releases the deck; correct
+the cause and use Preload Selected to retry. Stop All clears all standbys.
+
+The adaptive setting limits the shared CPU work scheduled between rendered
+frames using TouchDesigner's frame time, timeline drops and the higher of the
+project rate and Performance Target FPS. It gives requested cues priority and
+backs off under load. Turning it off restores the fixed 4 ms scheduling budget.
+Native decoder, shader and GPU operations cannot be interrupted mid-step.
+Rehearse both the preparation interval and the transition with your media.
+
 ### Rehearsal Log
 
 1. Open **Show Control → Pre-Show Check**. Set **Performance Target FPS** to the

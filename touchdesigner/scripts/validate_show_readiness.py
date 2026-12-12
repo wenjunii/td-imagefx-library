@@ -35,6 +35,18 @@ def _require_safe_session(original):
 def _validate_control_values(show):
     """Exercise all new editable values on the disposable copy, not the show."""
     checks = []
+    for name, default in (('Autopreload', False), ('Adaptivepreload', True)):
+        par = show.par[name]
+        assert not par.readOnly and bool(par.default) == default, name
+        before = par.eval()
+        try:
+            for value in (False, True):
+                par.val = value
+                assert bool(par.eval()) == value, name
+        finally:
+            par.val = before
+        checks.append(name + ' default and both toggle states')
+    assert show.par.Standbystatus.readOnly
     for name, values, default in (
             ('Cuewarmframes', (1, 6, 12), 3),
             ('Sampleduration', (1, 5, 30), 5),

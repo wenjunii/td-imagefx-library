@@ -6,12 +6,18 @@ All notable changes to TD ImageFX Library are recorded here. Package versions fo
 
 ### Performance
 
+- Prepare visual cues in smaller batches and avoid redundant parameter scans
+  and look snapshots when recorded Dance Force media requires a crossfade.
 - Share one recorded Dance Force sample per frame between the velocity and
   material passes in Ink Dream, Brush, and Radial Flow. The existing motion,
   glitter, transitions, and saved looks remain unchanged.
 
 ### Added
 
+- Show Control → Transport: optional Smart Auto-Preload, Adaptive Preload
+  Budget and a Visual Standby readout. Cue rows distinguish IDLE, PREP,
+  READY, WAIT and ERROR. Preparing a cue does not trigger it or change the
+  saved show.
 - Pack Show: dry-run a saved show, copy only its required playback assets to
   a verified private folder, and prepare a separate destination-calibrated copy.
 - A read-only Show Transfer Check for saved shows. It reports missing playback

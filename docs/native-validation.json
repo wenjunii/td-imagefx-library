@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-11T23:01:46.219463+00:00",
+  "generated_at": "2026-12-12T07:04:28.853196+00:00",
   "library_version": "0.3.0",
   "touchdesigner": {
     "version": "099",
@@ -13,9 +13,9 @@
     "sha256": "ddf7dab9742ea38d0c9db17f33ef6842a2521bd08991700d07a27d50c15d771c"
   },
   "show_sources": {
-    "src/tdimagefx/show.py": "3bfd3a4e1252398dfa1dc9f941c52d172aaf8b0c4141f65946f869db10ab2ac7",
-    "touchdesigner/extensions/ShowControlExt.py": "bfed4f3c86ab1f9496430ec5a2f9ba4627a7cd3bf9d15b39cedd479320712276",
-    "touchdesigner/scripts/build_show_control.py": "1c0debd8e1e04ba3b90991ab83956bcc23c48d1e6fc8243b6256f548f6392b7b"
+    "src/tdimagefx/show.py": "7be6b0d6cf579ea8049ffc70d9270cb8833192cc01ed43bb224ebceac5a27d97",
+    "touchdesigner/extensions/ShowControlExt.py": "b2e858bed3b5e19c8d6ce1b8a5d6dcf4008c3b744099b72f8e47a777108b20ee",
+    "touchdesigner/scripts/build_show_control.py": "97978b5b45a90547edf70299a4de895e05718bfd50f70def30f8b0d7872f173c"
   },
   "module_sources": {
     "touchdesigner/scripts/ink_dream_flow.py": "ef1db08c556a397fc1167b062087546b0bebe15f83c01103748e3342a36b6064",
@@ -40,7 +40,7 @@
     "touchdesigner/scripts/dance_forces.py": "9d8a3595e8370cffaec49c91a2f9da113b450295bdfb15e0a124d839fdccbf85",
     "touchdesigner/scripts/dance_forces_runtime.py": "7795056ae6f9cf675c0b9154ce460de716f1889a24bcefe619fa9f1398ae4a06",
     "touchdesigner/scripts/dance_forces_math.py": "faf8c7f745d6d9d155711457c84f8bd2b2e2ddc3328a19699692798e508ee4b8",
-    "touchdesigner/scripts/show_readiness.py": "3984014a0bf8e2ec118ef58e7d791f372d4df6b4320cd5c1e5560fabd0e035d0",
+    "touchdesigner/scripts/show_readiness.py": "72361c60b25403f9020f4f2ce675522dfe6e43185076d293fde6997b83385663",
     "touchdesigner/scripts/show_rehearsal.py": "729c03f7ff8d8f15b12fd9412b748a26f72addbf009cc6c34c961c14c4eef3fb",
     "src/tdimagefx/rehearsal.py": "c6fb53752bcf6ac87f15c6ae7c5476c6355302fdabf808ff912d98d61882290d",
     "touchdesigner/scripts/cue_projection.py": "fc80535e0a0d69aae5cd684ae20c856158b6ef31b69a8c3740dcef18d2f95802"
@@ -62,8 +62,8 @@
   "artifacts": [
     {
       "path": "TD_ImageFX_Library.toe",
-      "bytes": 2347596,
-      "sha256": "77a03ee8ea3e77a76b08160d9685b8196af7ba1542a3525310481e957a5a04fa"
+      "bytes": 2350052,
+      "sha256": "936ad26eab92cf6b3e39e0f7de0deeb2e152fd94cffc9c88f63206e136c44064"
     },
     {
       "path": "touchdesigner/core/TDImageFXLibrary.tox",

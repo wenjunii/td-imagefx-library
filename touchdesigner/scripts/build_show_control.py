@@ -230,6 +230,9 @@ def build_show_control(demo, context):
     show.par.Showfile.expr = "project.folder + '/.imagefx/shows/current.json'"
     parameter("Transport", "Selectedcue", "int", 1, 1, 1000, label="Selected Cue Number")
     parameter("Transport", "Cuepage", "int", 1, 1, 84, label="Cue List Page (12 per page)")
+    parameter("Transport", "Autopreload", "toggle", False, label="Smart Auto-Preload")
+    parameter("Transport", "Adaptivepreload", "toggle", True, label="Adaptive Preload Budget")
+    parameter("Transport", "Standbystatus", "string", "Manual preload", read_only=True, label="Visual Standby")
     for name, label in (
         ("Gocue", "GO"), ("Goback", "Go Back"), ("Pause", "Pause All"), ("Resume", "Resume All"), ("Stopcue", "Stop Selected Cue"),
         ("Stopall", "STOP ALL"), ("Preload", "Preload Selected"), ("Preflight", "Run Pre-Show Check"),
