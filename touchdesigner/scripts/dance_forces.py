@@ -215,6 +215,44 @@ def integrate_shader(shader):
     return shader
 
 
+def bind_force_uniforms(component):
+    """Share one force packet across both passes without changing their shaders or history."""
+    import td
+
+    def node(kind, name):
+        return component.op(name) or component.create(kind, name)
+
+    motion = component.op('dance_motion_step')
+    response = component.op('dance_response_step')
+    if motion is None or response is None:
+        raise ValueError('Install both Dance Forces passes before binding their input')
+
+    # Keep polling the prepared clip while its background load completes, even
+    # if the previous force packet was all zero. This small clock is only pulled
+    # when the force field cooks; the disabled field still bypasses both passes.
+    clock = node(td.constantCHOP, 'dance_force_uniform_clock')
+    clock.par.const0name = 'frame'
+    clock.par.const0value.expr = 'absTime.frame % 1048576'
+    callback = node(td.textDAT, 'dance_force_uniform_callbacks')
+    callback.text = (
+        "def onCook(chop):\n"
+        "    chop.parent().op('dance_forces_runtime').module.cook_uniforms(chop)\n"
+    )
+    packet = node(td.scriptCHOP, 'dance_force_uniforms')
+    packet.par.callbacks = callback.name
+    packet.par.timeslice = False
+    if not packet.inputs or packet.inputs[0] != clock:
+        clock.outputConnectors[0].connect(packet.inputConnectors[0])
+    clock.viewer = packet.viewer = False
+
+    for shader in (motion, response):
+        for i in range(12):
+            shader.par[f'vec{i+1}name'] = f'uForce{i}'
+            for j, axis in enumerate('xyzw'):
+                shader.par[f'vec{i+1}value{axis}'].expr = f"parent().op('dance_force_uniforms')[{4*i+j}][0]"
+    return packet
+
+
 def install(component, raw, root=None):
     """Idempotent: preserve existing look values and never launch a worker."""
     import td
@@ -264,10 +302,6 @@ def install(component, raw, root=None):
     top.par.vec0name = 'uControl'
     for axis, name in zip('xyzw', ('Danceamount', 'Danceradius', 'Dancepush', 'Danceswirl')):
         top.par['vec0value'+axis].expr = 'parent().par.'+name
-    for i in range(12):
-        top.par[f'vec{i+1}name'] = f'uForce{i}'
-        for axis, j in zip('xyzw', range(4)):
-            top.par[f'vec{i+1}value{axis}'].expr = f"parent().op('dance_forces_runtime').module.sample(parent())[{i}][{j}]"
     top.par.vec13name='uMotion'
     top.par.vec13valuex.expr="parent().op('dance_forces_runtime').module.flow_step(parent())['dt']"
     top.par.vec13valuey.expr="parent().op('dance_forces_runtime').module.flow_step(parent())['reset']"
@@ -287,7 +321,7 @@ def install(component, raw, root=None):
     response.par.format='rgba32float'
     response.par.compilebehavior='stalluntildone'; response.par.errorbehavior='showerror'
     response.seq.vec.numBlocks=top.seq.vec.numBlocks
-    for i in range(top.seq.vec.numBlocks):
+    for i in (0, 13):
         response.par[f'vec{i}name']=top.par[f'vec{i}name'].eval()
         for axis in 'xyzw':
             response.par[f'vec{i}value{axis}'].expr=top.par[f'vec{i}value{axis}'].expr
@@ -295,6 +329,7 @@ def install(component, raw, root=None):
         shader.seq.vec.numBlocks=15
         shader.par.vec14name='uResponse'
         shader.par.vec14valuex.expr='parent().par.Danceresponse'
+    bind_force_uniforms(component)
     response.outputConnectors[0].connect(top.inputConnectors[1])
     field=node(td.switchTOP,'dance_motion_out')
     zero.outputConnectors[0].connect(field.inputConnectors[0]); top.outputConnectors[0].connect(field.inputConnectors[1])

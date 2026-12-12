@@ -85,6 +85,14 @@ reconstruct the intervening history.
 Long-running local material travel is bounded for stability. This is a stylized
 flow response, not a physical fluid simulation or exact deterministic offline bake.
 
+The velocity response and material passes share one packet of the same 12 force
+vectors. This avoids rereading the force controls for each shader uniform. The
+force equations, animation clock, glitter, and cue transition are unchanged.
+Reuse your existing prepared recordings and show file; there is nothing to
+re-analyze or resave. The updated `TD_ImageFX_Library.toe` and the three flow
+core `.tox` components include the optimization. A previously built or imported
+copy keeps its embedded renderer until it is rebuilt or updated.
+
 ## Another prerecorded video
 
 Select **Dancers Video to Analyze**, then **Analyze Video on CUDA**. Preparation

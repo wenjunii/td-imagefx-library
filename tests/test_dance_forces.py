@@ -72,6 +72,32 @@ class DanceForcesTests(unittest.TestCase):
         normal=M.map_forces(p,f); mirrored=M.map_forces(p,f,mirror=True)
         np.testing.assert_allclose(normal[:,2],-mirrored[:,2])
 
+    def test_shared_uniform_packet_samples_once_and_preserves_float_uniform_order(self):
+        runtime = runpy.run_path(str(ROOT/'touchdesigner/scripts/dance_forces_runtime.py'))
+        component = object()
+        measured, packets = [], []
+        points, forces = M.Clip(document()).sample(1.1)
+        values = M.map_forces(points, forces).tolist()
+
+        def sample_one(c):
+            measured.append(c)
+            return values
+
+        def copy_packet(packed, *, baseName):
+            packets.append((packed, baseName))
+
+        cook = runtime['cook_uniforms']
+        cook.__globals__['sample'] = sample_one
+        cook(SimpleNamespace(parent=lambda: component, copyNumpyArray=copy_packet))
+        self.assertEqual(measured, [component])
+        (packet, prefix), = packets
+        self.assertEqual(prefix, 'force')
+        self.assertEqual(packet.shape, (48, 1))
+        self.assertEqual(packet.dtype, np.float32)
+        for vector in range(12):
+            for axis in range(4):
+                self.assertEqual(packet[4*vector+axis, 0], np.float32(values[vector][axis]))
+
     def test_release_returns_to_original(self):
         f=M.Filter(); p=np.ones((2,6,3))*.5; p[...,2]=1
         f.step(p,.033); p[...,0]+=.02
