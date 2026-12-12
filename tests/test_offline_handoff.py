@@ -275,7 +275,50 @@ class OfflineHandoffTests(unittest.TestCase):
         self.assertLess(notes.index("Pre-Show Check and Rehearsal Log off-air"), notes.index(heading))
         self.assertLess(notes.index(heading), notes.index("Stop & Save Rehearsal Log"))
 
+    def add_preload_sources(self):
+        sources = {
+            "touchdesigner/scripts/build_show_control.py":
+                'labels = ("Smart Auto-Preload", "Adaptive Preload Budget", "Visual Standby")\n',
+            "touchdesigner/extensions/ShowControlExt.py":
+                "def _auto_preload(): pass\ndef _standby_status(): pass\n",
+            "src/tdimagefx/show.py":
+                "def automatic_visual(): pass\ndef preload_budget_ms(): pass\n",
+        }
+        for path, body in sources.items():
+            self.write(path, body)
+            self.record["show_sources"][path] = self.digest(path)
+        self.write_record()
+
+    def test_smart_preload_guide_uses_the_pinned_build_not_filenames_or_worktree(self):
+        self.add_preload_sources()
+        builder = "touchdesigner/scripts/build_show_control.py"
+        self.write(builder, 'labels = ("Smart Auto-Preload", "Adaptive Preload Budget")\n')
+        self.record["show_sources"][builder] = self.digest(builder)
+        self.write_record()
+        self.commit()
+        older = self.git("rev-parse", "HEAD")
+        self.add_preload_sources()
+        self.commit()
+        self.assertNotIn("Smart Auto-Preload", (self.prepare(older)/"INSTALL.txt").read_text(encoding="utf-8"))
+        self.write(builder, "# Uncommitted transport change\n")
+        notes = (self.prepare()/"INSTALL.txt").read_text(encoding="utf-8")
+        self.assertIn("Smart Auto-Preload off (default)", notes)
+        self.assertIn("Leave Adaptive Preload Budget on", notes)
+        self.assertIn("Preload Selected, wait for READY", notes)
+        self.assertIn("first-load and warmed runs", notes)
+        self.assertIn("movies with audio enabled and live cameras", notes)
+        self.assertLess(notes.index("Pre-Show Check"), notes.index("Visual Standby"))
+        self.assertLess(notes.index("Visual Standby"), notes.index("Verify the actual projectors"))
+
+    def test_smart_preload_guide_requires_native_bound_runtime(self):
+        self.add_preload_sources()
+        del self.record["show_sources"]["touchdesigner/extensions/ShowControlExt.py"]
+        self.write_record()
+        self.commit()
+        self.assertNotIn("Smart Auto-Preload", (self.prepare()/"INSTALL.txt").read_text(encoding="utf-8"))
+
     def test_print_install_checks_the_pinned_archive_without_rewriting_legacy_notes(self):
+        self.add_preload_sources()
         files = {handoff.PACK_SHOW_TOOL, handoff.PACK_SHOW_SOURCE, handoff.SHOW_TRANSFER_TOOL}
         for name in files | handoff.REHEARSAL_REVIEW_FILES | handoff.RECORDED_DANCE_FORCE_FILES:
             self.write(name, "# Bundled tool fixture\n")
@@ -291,6 +334,8 @@ class OfflineHandoffTests(unittest.TestCase):
         self.assertIn("prepare-target", stdout.getvalue())
         self.assertIn("tools/review_rehearsal.py --latest", stdout.getvalue())
         self.assertIn("For cues using recorded Dance Force:", stdout.getvalue())
+        self.assertIn("Visual Standby", stdout.getvalue())
+        self.assertLess(current.index("Visual Standby"), current.index("Stop & Save Rehearsal Log"))
         self.assertEqual(current, stdout.getvalue())
         self.assertEqual(before, {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in folder.iterdir()})
         (folder/"SHA256.txt").write_text("Wrong checksum\n", encoding="utf-8")

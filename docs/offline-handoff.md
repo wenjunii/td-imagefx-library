@@ -9,15 +9,18 @@ separate from the transfer.
 
 1. Identify a reviewed Git commit that contains a clean native build and its
    `docs/native-validation.json`. Keep the source checkout as-is. The full
-   commit below includes Show Transfer Check, handoff re-verification, Pack
-   Show, Rehearsal Review, and the recorded Dance Force optimization:
+   commit below is the merged Smart Auto-Preload build (#43). It includes
+   Show Transfer Check, handoff re-verification, Pack Show, Rehearsal Review
+   and optimized recorded Dance Force playback. Only this one application
+   ZIP is needed. If already prepared, [recheck it](#recheck-a-prepared-bundle)
+   instead of running preparation again.
 
    ```console
-   python tools/prepare_offline_handoff.py --revision 17f38146173074d83b0955c6bec91c836ed8d8a0 --target 5090
+   python tools/prepare_offline_handoff.py --revision bbd8f66c7d67ec12517172b22622eb0e33854454 --target 5090
    ```
 
-2. Keep the four files created under `build/handoffs/5090/17f381461730/`:
-   `ImageFX-5090-17f381461730.zip`, `SHA256.txt`, `INSTALL.txt`, and
+2. Keep the four files created under `build/handoffs/5090/bbd8f66c7d67/`:
+   `ImageFX-5090-bbd8f66c7d67.zip`, `SHA256.txt`, `INSTALL.txt`, and
    `handoff.json`. The target label is only a folder name, not a device address.
    Nothing is transferred, activated, installed, or published.
 
@@ -35,7 +38,7 @@ From the original checkout, or another trusted Git checkout containing that
 revision and the prepared bundle under the same `build/handoffs/` path, run:
 
 ```console
-python tools/prepare_offline_handoff.py --revision 17f38146173074d83b0955c6bec91c836ed8d8a0 --target 5090 --verify-only
+python tools/prepare_offline_handoff.py --revision bbd8f66c7d67ec12517172b22622eb0e33854454 --target 5090 --verify-only
 ```
 
 This compares the existing ZIP's size and SHA-256 with the sidecars and rechecks
@@ -50,7 +53,9 @@ source Git checkout with the updated handoff script. It runs the same
 verification and prints instructions to the terminal without changing
 `INSTALL.txt` or any other bundle file. It only shows steps for bundled tools
 and features, so an existing archive does not need to be rebuilt for a guide
-update.
+update. The Smart Auto-Preload steps require the controls and runtime in the
+verified ZIP's native build record. Having newer scripts in your current
+checkout does not make those steps appear for an older build.
 
 ## Check a saved show
 
@@ -152,7 +157,7 @@ must not be committed or added to the offline application ZIP.
    `SHA256.txt`. On Windows, run this in the ZIP's directory:
 
    ```powershell
-   Get-FileHash -LiteralPath '.\ImageFX-5090-17f381461730.zip' -Algorithm SHA256
+   Get-FileHash -LiteralPath '.\ImageFX-5090-bbd8f66c7d67.zip' -Algorithm SHA256
    ```
 
    Stop if the hash differs. Extract to a separate folder; do not overwrite
@@ -172,7 +177,20 @@ must not be committed or added to the offline application ZIP.
    enabled, audio off, and physical output windows closed. Point **Show File**
    at the chosen test copy. Do not resave the original show while checking.
 5. Run **Pre-Show Check** and confirm the correct GPU is selected. Exercise
-   **Rehearsal Log** on representative cues. For recorded Dance Force, keep
+   **Rehearsal Log** on representative cues.
+
+   For [Smart Auto-Preload](show-control.md#smart-auto-preload), choose two
+   consecutive visual cues with manual GO and no embedded audio or live camera.
+   Keep outputs closed. Check manual playback with Smart Auto-Preload off
+   (default). Then turn it on in **Transport** and leave **Adaptive Preload
+   Budget** on. Press **Preload Selected** for the first cue, wait for **READY**,
+   then press **GO**. After its fade, check **Visual Standby**: the next cue
+   should reach **READY** without starting. Press **GO** and repeat the test.
+   Compare first-load and warmed transitions in the target's own log. Use
+   manual preload for audio, movies with audio enabled and live cameras.
+   No show conversion is needed.
+
+   For recorded Dance Force, keep
    the prepared motion JSON with the private test show or Pack Show folder and
    verify its path on the target. Playback does not require the original
    dancer video or another analysis run. With outputs still closed, rehearse a

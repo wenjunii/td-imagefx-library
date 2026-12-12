@@ -44,6 +44,13 @@ RECORDED_DANCE_FORCE_FILES = frozenset((
     "touchdesigner/scripts/dance_forces_runtime.py",
     "touchdesigner/scripts/dance_forces_math.py",
 ))
+# Older builds have the same paths. Look for the controls and their implementation
+# in the ZIP's native-bound sources, without importing code from the handoff.
+SMART_PRELOAD_MARKERS = {
+    "touchdesigner/scripts/build_show_control.py": (b"Smart Auto-Preload", b"Adaptive Preload Budget", b"Visual Standby"),
+    "touchdesigner/extensions/ShowControlExt.py": (b"def _auto_preload(", b"def _standby_status("),
+    "src/tdimagefx/show.py": (b"def automatic_visual(", b"def preload_budget_ms("),
+}
 LOCAL_PARTS = {".git", ".imagefx", ".codex", ".venv", ".embody", "build", "env", "venv", "__pycache__"}
 PRIVATE_TYPES = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".mp3", ".wav", ".flac", ".aac",
                  ".onnx", ".safetensors", ".pt", ".pth", ".ckpt"}
@@ -121,8 +128,9 @@ def _archive_inventory(archive: zipfile.ZipFile, prefix: str, expected: dict[str
     return entries
 
 
-def _verify_archive(path: Path, prefix: str, expected: dict[str, str]) -> tuple[dict, int]:
+def _verify_archive(path: Path, prefix: str, expected: dict[str, str]) -> tuple[dict, int, bool]:
     digests, sizes, record = {}, {}, None
+    preload_sources = set()
     with zipfile.ZipFile(path) as archive:
         for name, entry in _archive_inventory(archive, prefix, expected).items():
             data = archive.read(entry)
@@ -136,6 +144,8 @@ def _verify_archive(path: Path, prefix: str, expected: dict[str, str]) -> tuple[
                 finding = findings[0]
                 raise HandoffError(f"Credential finding: {finding.path}:{finding.line} ({finding.rule})")
             digests[name], sizes[name] = hashlib.sha256(data).hexdigest(), len(data)
+            if name in SMART_PRELOAD_MARKERS and all(marker in data for marker in SMART_PRELOAD_MARKERS[name]):
+                preload_sources.add(name)
             if name == NATIVE_RECORD:
                 try:
                     record = json.loads(data)
@@ -177,10 +187,13 @@ def _verify_archive(path: Path, prefix: str, expected: dict[str, str]) -> tuple[
             raise HandoffError(f"Missing native source bindings: {group}")
         for name, digest in sources.items():
             require_hash(name, digest)
-    return {"main_toe_sha256": digests[MAIN_TOE], "tracked_files": len(expected)}, len(recorded)
+    # Guide capability only: keep existing receipts valid and unchanged.
+    smart_preload = preload_sources == SMART_PRELOAD_MARKERS.keys() and preload_sources.issubset(record["show_sources"])
+    facts = {"main_toe_sha256": digests[MAIN_TOE], "tracked_files": len(expected)}
+    return facts, len(recorded), smart_preload
 
 
-def _instructions(archive: str, commit: str, files: Collection[str]) -> str:
+def _instructions(archive: str, commit: str, files: Collection[str], *, smart_preload: bool = False) -> str:
     paths = set(files)
     lines = [
         f"Prepared locally from commit {commit}. Nothing was transferred.", "",
@@ -218,6 +231,20 @@ def _instructions(archive: str, commit: str, files: Collection[str]) -> str:
         "physical outputs closed. Load the chosen target-local test copy, then run",
         "Pre-Show Check and Rehearsal Log off-air.",
     ]
+    if smart_preload:
+        lines += [
+            "", "Rehearse Smart Auto-Preload off-air at the destination's show size and FPS:",
+            "Use two consecutive visual cues with manual GO. Keep both blackouts on,",
+            "audio off and outputs closed. Start with Smart Auto-Preload off (default).",
+            "In Show Control > Transport, turn it on. Leave Adaptive Preload Budget on.",
+            "Select the first cue, press Preload Selected, wait for READY, then press GO.",
+            "After the fade, watch Visual Standby. Confirm the next cue reaches READY",
+            "without starting it. Press GO and check the transition. Repeat the test;",
+            "compare first-load and warmed runs for timeline drops in the destination log.",
+            "Use Preload Selected for audio, movies with audio enabled and live cameras.",
+            "Automatic preparation stops at these cues. For manual operation, turn",
+            "Smart Auto-Preload off. No saved show conversion is needed.",
+        ]
     if RECORDED_DANCE_FORCE_FILES <= paths:
         lines += [
             "", "For cues using recorded Dance Force:",
@@ -290,11 +317,11 @@ def prepare_handoff(root: Path, revision: str, target: str) -> Path:
         stage.mkdir()
         archive = stage / label
         _git(root, "archive", "--format=zip", "--prefix=" + prefix, "--output=" + str(archive), commit)
-        facts, native_count = _verify_archive(archive, prefix, expected)
+        facts, native_count, smart_preload = _verify_archive(archive, prefix, expected)
         checksum = _checksum(archive)
         report = _receipt(archive, commit, target, checksum, facts, native_count)
         (stage / "SHA256.txt").write_text(f"{checksum} *{label}\n", encoding="utf-8")
-        instructions = _instructions(label, commit, expected.keys())
+        instructions = _instructions(label, commit, expected.keys(), smart_preload=smart_preload)
         (stage / "INSTALL.txt").write_text(instructions, encoding="utf-8")
         (stage / "handoff.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         reject_links(root, output)
@@ -302,7 +329,7 @@ def prepare_handoff(root: Path, revision: str, target: str) -> Path:
     return output
 
 
-def _checked_handoff(root: Path, revision: str, target: str) -> tuple[Path, str, dict[str, str]]:
+def _checked_handoff(root: Path, revision: str, target: str) -> tuple[Path, str, dict[str, str], bool]:
     root, commit, output = _handoff_location(root, revision, target)
     if not output.is_dir():
         raise HandoffError(f"No prepared handoff at {output}; nothing was created")
@@ -333,11 +360,11 @@ def _checked_handoff(root: Path, revision: str, target: str) -> tuple[Path, str,
     if checksum != receipt.get("archive_sha256"):
         raise HandoffError("ZIP SHA-256 does not match handoff.json")
     expected = _committed_files(root, commit)
-    facts, native_count = _verify_archive(archive, f"td-imagefx-library-{output.name}/", expected)
+    facts, native_count, smart_preload = _verify_archive(archive, f"td-imagefx-library-{output.name}/", expected)
     expected_receipt = _receipt(archive, commit, target, checksum, facts, native_count)
     if json.dumps(receipt, sort_keys=True) != json.dumps(expected_receipt, sort_keys=True):
         raise HandoffError("handoff.json does not match the verified archive metadata")
-    return archive, commit, expected
+    return archive, commit, expected, smart_preload
 
 
 def verify_handoff(root: Path, revision: str, target: str) -> Path:
@@ -356,8 +383,8 @@ def main(argv: list[str] | None = None) -> int:
     action = verify_handoff if args.verify_only else prepare_handoff
     try:
         if args.print_install:
-            archive, commit, files = _checked_handoff(ROOT, args.revision, args.target)
-            print(_instructions(archive.name, commit, files.keys()), end="")
+            archive, commit, files, smart_preload = _checked_handoff(ROOT, args.revision, args.target)
+            print(_instructions(archive.name, commit, files.keys(), smart_preload=smart_preload), end="")
             return 0
         output = action(ROOT, args.revision, args.target)
     except (ValueError, OSError, SecurityError, zipfile.BadZipFile) as exc:
