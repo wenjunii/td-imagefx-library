@@ -106,6 +106,9 @@ def check(show, media_problems):
     power = float(channel[0]) if channel is not None else None
     show.par.Readinesspower = 'AC connected' if power == 1 else 'Battery / AC disconnected' if power == 0 else 'Power telemetry unavailable'
     rows.append(('PASS' if power == 1 else 'WARN', 'Power', show.par.Readinesspower.eval()))
+    issue = getattr(show.ext.ShowControlExt, '_auto_issue', None)
+    if issue:
+        rows.append(('ERROR', 'Smart Auto-Preload', issue[1]))
     for index, state in show.ext.ShowControlExt.prepared.items():
         if state.get('error'):
             rows.append(('ERROR', 'Preload', str(state['error'])))

@@ -178,8 +178,27 @@ class LayerCompositeTests(unittest.TestCase):
             self.assertEqual(resolve_layer_files({"Topfile":"clip.mp4"},directory)["Topfile"],str(path.resolve()))
 
     def test_capture_does_not_allow_arbitrary_string_parameter_assignment(self):
+        from touchdesigner.extensions.ShowControlExt import ShowControlExt
+        from tdimagefx import show
+
         source = (ROOT / "touchdesigner/extensions/ShowControlExt.py").read_text(encoding="utf-8")
         self.assertIn('look["layer_files"]', source)
         self.assertIn("self.model.resolve_layer_files", source)
-        self.assertIn("parameter.isNumber or parameter.isToggle or parameter.isMenu", source)
-        self.assertIn("name not in {p.name for p in component.customPars}",source)
+        # Exercise both single edits and the cached name set used by preload.
+        ext = ShowControlExt.__new__(ShowControlExt)
+        ext.model = show
+        def parameter(name, numeric=True):
+            return SimpleNamespace(name=name, isNumber=numeric, isToggle=False, isMenu=False,
+                                   isPulse=False, readOnly=False, min=0., max=1.)
+        opacity, path = parameter("Opacity"), parameter("Topfile", False)
+        component = SimpleNamespace(customPars=[opacity, path],
+                                    par=SimpleNamespace(Opacity=opacity, Topfile=path,
+                                                        Builtin=parameter("Builtin")))
+        for names in (None, {p.name for p in component.customPars}):
+            with self.subTest(cached=names is not None):
+                self.assertIs(ext._validate_assignment(component, "Opacity", .5, names), opacity)
+                for name, value in (("Topfile", "other.png"), ("Builtin", .25), ("Unknown", .25)):
+                    with self.assertRaisesRegex(ValueError, "Unsafe or unknown parameter"):
+                        ext._validate_assignment(component, name, value, names)
+                with self.assertRaises(ValueError):
+                    ext._validate_assignment(component, "Opacity", 2., names)

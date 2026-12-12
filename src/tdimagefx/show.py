@@ -325,16 +325,21 @@ def cue_start_look(look):
     Other procedural phases, explicit motion in-points and live cameras retain
     their existing behavior. A/B puppets use the same opening-frame policy.
     """
-    result=copy.deepcopy(look)
+    result = copy.deepcopy(look)
+    _reset_puppet_clock(result)
+    return result
+
+
+def _reset_puppet_clock(result):
+    """Work on the private playback copy; A/B branches are already copied."""
     puppet=result.get('modules',{}).get('dance_puppet',{})
     present=('dance_puppet' in result.get('modules',{}) or 'puppet_files' in result
              or 'dance_puppet' in result.get('animation',{})
              or result.get('toggles',{}).get('Dancepuppetenabled',False))
     if present and puppet.get('Sourcemode','recorded')=='recorded':
         result.setdefault('animation',{})['dance_puppet']={'time':0.,'running':True}
-    for name,child in result.get('branches',{}).items():
-        result['branches'][name]=cue_start_look(child)
-    return result
+    for child in result.get('branches',{}).values():
+        _reset_puppet_clock(child)
 
 
 def has_recorded_puppet(look,active=True):
@@ -559,6 +564,49 @@ def look_interpolation_changes(before, after, prefix=""):
 
 class CuePreparationBusy(ValueError):
     """A temporary track/deck reservation, not a broken cue or media file."""
+
+
+def preload_budget_ms(target_fps, frame_ms, dropped, *, background):
+    """Share spare frame time across all standby work, never per deck.
+
+    Explicit requests must make progress even when playback is over budget.
+    A speculative preload can skip a busy frame; the caller allows occasional
+    single steps under sustained load. The timing sample is not a GPU fence.
+    """
+    cap = 2.0 if background else 4.0
+    if frame_ms is None or not math.isfinite(frame_ms) or frame_ms <= 0:
+        return 1.0 if background else 2.0
+    spare = 1000.0 / max(1.0, target_fps) - frame_ms - 1.0
+    if dropped or spare <= 0:
+        return 0.0 if background else 0.5
+    return min(cap, max(0.5, spare * 0.5))
+
+
+def automatic_visual(cues, selected):
+    """Look ahead only to the next enabled row, never past a timing barrier."""
+    for index in range(selected, len(cues)):
+        cue = cues[index]
+        if not cue["enabled"]:
+            continue
+        if cue["kind"] != "visual" or cue["movie_audio"]:
+            return None
+        # No speculative device use, including independent composition layers.
+        look = cue["look"]
+        branches = look.get("branches", {})
+        if not isinstance(branches, dict):
+            return None
+        for branch in (look, *branches.values()):
+            if not isinstance(branch, dict):
+                return None
+            modules = branch.get("modules", {})
+            if not isinstance(modules, dict) or not all(isinstance(v, dict) for v in modules.values()):
+                return None
+            if modules.get("dance_puppet", {}).get("Sourcemode") == "live":
+                return None
+            if any(modules.get(name, {}).get("Dancesource") == "live" for name in FLOW_MODULES):
+                return None
+        return cue
+    return None
 
 
 class CueEngine:

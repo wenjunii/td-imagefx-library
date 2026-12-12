@@ -74,8 +74,8 @@ changes use a crossfade. Old shows keep Crossfade by default. See
 
 ## Pre-show readiness and warm-up
 
-The main `TD_ImageFX_Library.toe` was rebuilt with clean defaults on 2026-11-27.
-It includes Rehearsal Log, Spacebar GO, blackout rows that show DONE while the output stays black,
+The main `TD_ImageFX_Library.toe` was rebuilt with clean defaults on 2026-12-12.
+It includes Smart Auto-Preload, Rehearsal Log, Spacebar GO, blackout rows that show DONE while the output stays black,
 wall-window recovery, GO after saving Cue Notes, and running-cue editor fixes,
 in addition to the running-cue highlights, routing, high-resolution
 review and panoramic Final Crop improvements. Local rebuilds keep their previous
@@ -107,6 +107,27 @@ for using a specific saved log or printing a JSON report.
 
 Visual cues now warm up over **3 rendered frames** by default (adjustable 1–12)
 before becoming ready. Cue animation clocks are not advanced by this preparation.
+
+For faster GO, open **Show Control → Transport**:
+
+1. Turn on **Smart Auto-Preload** (off by default). Leave **Adaptive Preload
+   Budget** on so ImageFX reduces preparation work when frames run long.
+2. Select the first visual cue, press **Preload Selected**, wait for **READY**,
+   then press **GO** or Space. When the fade finishes, ImageFX prepares one
+   eligible visual cue in the background without starting it.
+3. Watch **Visual Standby** or the cue row: **IDLE** means unloaded, **PREP**
+   means loading, and **READY** means warmed up. GO during PREP reuses that
+   work. **WAIT** means a cue has been requested but is waiting for timing or
+   a track. For **ERROR**, check the media and retry **Preload Selected**.
+
+Use **Preload Selected** for audio cues, movies with audio enabled and live
+camera cues. Smart Auto-Preload skips these and does not look past them.
+Existing shows need no conversion. In two warmed 5760 × 1080 off-air runs, GO
+to first render took **32 ms** with a ready cue versus **219–250 ms** loading
+on GO. Cold preparation dropped 14 timeline frames, so rehearse first. See
+[standby behavior](docs/show-control.md#smart-auto-preload) and
+[test conditions](docs/control-validation.md#smart-auto-preload--2026-12-12).
+
 Live wall/review recording has **Live Render Warm-up**, default 2 seconds, before recording.
 Wait for **RECORDING** before GO to capture the cue's beginning; the warm-up itself
 is not recorded and never rewinds the show. Encoder dropped-frame warnings remain
@@ -136,7 +157,7 @@ A fresh-history gate prevents a previous force frame flashing on re-trigger.
 Recorded playback now samples Dance Force once per frame for both motion
 passes, reducing the cost of running two looks during a crossfade. Motion,
 glitter, and cue timing are unchanged. Existing prepared motion and cue looks
-work without any re-analysis or edits. In the saved project, two off-air
+work without any re-analysis or edits. In the December 11 build, two off-air
 5760 × 1080 runs of a three-second crossfade at a 60 FPS target each dropped one
 frame. See the [test scope and results](docs/control-validation.md#recorded-dance-force-playback--2026-12-11).
 The existing puppet also has a separate **Fade In** control after its trails.
@@ -419,9 +440,9 @@ that phase instead of resetting the ink pattern; GO and offline export use the
 same clock. Use **Save Show** to persist the updated look.
 
 Cue preparation now runs off-air in small batches and reuses unchanged rack
-packages. Wait for **Ready** after **Preload**, then press **GO**; an unprepared
-GO waits for media and the first rendered frame. The outgoing cue stays selected
-until the incoming look is ready. A positive cue **Fade** makes a crossfade;
+packages. Wait for **READY** after **Preload**, then press **GO**; an unprepared
+GO waits for media and the first rendered frame. The outgoing cue stays on
+screen until the incoming look is ready. A positive cue **Fade** makes a crossfade;
 zero still means an intentional cut. Saved effect Time Scale is honored during
 playback. After a completed blackout, GO/Go Back fade from black into the target
 cue's own starting state, without revealing the previous cue's last image. This
@@ -603,7 +624,7 @@ cd td-imagefx-library
 
 The clean Windows release build used TouchDesigner `2025.32820` and validated all 96 current effects with 124 versioned effect `.tox` files, nineteen core `.tox` files, one library `.toe`, 96 previews, 96 visual baselines, and 96 benchmark samples.
 That build report contains zero shader, preview, or builder errors.
-A fresh repository run completed 1032 tests successfully; Windows environments
+A fresh repository run completed 1045 tests successfully; Windows environments
 without symlink permissions may skip four link tests. The retired dance-driven
 backdrop remains source/test-only and is not installed in the main TOE.
 Install `requirements-test.txt` first (NumPy is used by motion-math tests, not by
@@ -1274,7 +1295,7 @@ session, never while a show is playing:
 | Validator in `touchdesigner/scripts/` | Coverage |
 | --- | --- |
 | `validate_cue_projection.py` | Cue destination selectors, legacy cues and routing priority |
-| `validate_cue_highlight.py` | Actual playback-row colors, selection borders, crossfades, held frames, paging and Stop |
+| `validate_cue_highlight.py` | Automatic PREP → READY → WAIT, GO reusing the warmed deck, cue and note row colors, selection, fades, hold, paging and Stop |
 | `validate_cue_routing_frames.py` | Native cache invalidation and GO across playback tracks, projector pairs and panoramas |
 | `validate_panoramic_crop.py` | Finished Final Crop pixels through recall, live editing, GO, projector slices, wall packing and export fitting |
 | `validate_layer_preview.py` | Independent A/B enable buttons, grading and live-edit preview pixels |
@@ -1284,7 +1305,7 @@ session, never while a show is playing:
 | `validate_review_recording.py` | Review quality presets, full-size H.265 recording, early stop and view-change guard |
 | `validate_live_recording_cadence.py` | Off-air moving wall/review 30/60 FPS benchmark, encoder quality and drop timing |
 | `validate_show_review_export.py` | Cue/draft/flow exports, aspect preservation and full-resolution review color order |
-| `validate_show_readiness.py` | Pre-show controls, performance sampling and wall warm-up/recording |
+| `validate_show_readiness.py` | Both preload switches and defaults, read-only Visual Standby, pre-show controls, performance sampling and wall warm-up/recording |
 
 The puppet clock test defaults to the generated AV fixture above, not private
 character movies; explicit prepared files can be supplied for a separate artistic

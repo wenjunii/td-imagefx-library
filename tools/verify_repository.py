@@ -621,6 +621,9 @@ def _check_embody_integration() -> None:
         installer_path,
         validator_path,
         live_suite_validator_path,
+        # These real-frame standby checks run separately from the blocking suite.
+        ROOT / "touchdesigner" / "scripts" / "validate_cue_highlight.py",
+        ROOT / "touchdesigner" / "scripts" / "validate_show_readiness.py",
         rack_selection_validator_path,
         all_effect_parameter_validator_path,
         particle_validator_path,

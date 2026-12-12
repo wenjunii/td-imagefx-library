@@ -128,6 +128,20 @@ class InterpolationRuntimeTests(unittest.TestCase):
         self.assertEqual(self.parameter.val, .2)
         self.ext._capture_look.assert_not_called()
 
+    def test_different_live_force_clips_skip_both_full_snapshots(self):
+        self.cue["look"]["force_files"] = {"ink_dream_flow": {"Dancecache": "new.json"}}
+        self.ext._capture_force_files = Mock(side_effect=[{"clip": "a"}, {"clip": "b"}])
+        self.assertFalse(self.ext._start_interpolation(self.cue, self.item, self.old, 10))
+        self.ext._capture_look.assert_not_called()
+        self.ext._halt_deck.assert_not_called()
+        self.assertIn("Crossfade fallback", self.ext._status.call_args.args[0])
+
+    def test_live_edits_override_saved_file_hint_for_interpolation(self):
+        self.cue["look"]["force_files"] = {"ink_dream_flow": {"Dancecache": "alias.json"}}
+        self.ext._capture_force_files = Mock(return_value={"clip": "same"})
+        self.assertTrue(self.ext._start_interpolation(self.cue, self.item, self.old, 10))
+        self.assertEqual(self.ext._capture_look.call_count, 2)
+
     def test_puppet_restart_uses_fresh_deck_not_continuous_interpolation_clock(self):
         self.cue['look']={'toggles':{'Dancepuppetenabled':True}}
         self.ext.start(self.cue,10)

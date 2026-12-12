@@ -49,6 +49,7 @@ class HighlightChecks:
         self.check(label+'_state', style['state'] == expected)
         palette = {'running': (.08,.42,.23), 'fading': (.08,.42,.23),
                    'paused': (.55,.32,.04), 'held': (.07,.31,.36),
+                   'preparing': (.36,.24,.07), 'loaded': (.09,.33,.53), 'waiting': (.33,.22,.40),
                    'error': (.50,.09,.12), 'disabled': (.10,.10,.11)}
         expected_color = palette.get(expected, (.10,.24,.48) if style['selected'] else (.18,.18,.20))
         self.check(label+'_palette', style['color'] == expected_color)
@@ -63,7 +64,9 @@ class HighlightChecks:
                        and float(button.par.bgalpha) == 1.)
             self.check(label+'_'+column+'border', all(button.par[edge].eval() == ('bordera' if style['selected'] else 'off')
                        for edge in ('leftborder','rightborder','topborder','bottomborder')))
-        marker = {'running':'PLAY', 'fading':'FADE', 'paused':'PAUSE', 'held':'HOLD', 'replaced':'done'}.get(expected, expected)
+        marker = {'running':'PLAY', 'fading':'FADE', 'paused':'PAUSE', 'held':'HOLD',
+                  'preparing':'PREP', 'loaded':'READY', 'waiting':'WAIT',
+                  'idle':'IDLE', 'replaced':'done'}.get(expected, expected)
         text = h.op('cue_row_'+str(row)).par.label.eval()
         self.check(label+'_text_state', not text if expected == 'empty' else text.endswith('| '+marker))
         self.report['samples'][label] = dict(style, label=h.op('cue_row_'+str(row)).par.label.eval())
@@ -108,6 +111,7 @@ class HighlightChecks:
             h, e = self.host, self.host.ext.ShowControlExt
             if self.stage == 'setup':
                 h.par.Renderwidth, h.par.Renderheight = 160, 90
+                h.par.Autopreload, h.par.Adaptivepreload = False, True
                 self.cues = [dict(e.model.new_cue(), name='Highlight QA '+str(i+1), track=i%3+1,
                                  fade=0, duration=0, notes='Cue note '+str(i+1)) for i in range(15)]
                 self.cues[3]['fade'] = 2.
@@ -126,9 +130,27 @@ class HighlightChecks:
                     raise RuntimeError('GO timed out: '+str(e.engine.errors))
             elif self.stage == 'first':
                 self.row('running_not_selected', 0, 'running', False)
-                self.row('selected_standby', 1, 'ready', True)
-                self.go(1, 'second')
+                self.row('selected_standby', 1, 'idle', True)
+                h.par.Autopreload = True
+                e.Tick()
+                self.row('automatic_preparation', 1, 'preparing', True)
+                self.stage, self.wait = 'preparing', 0
+            elif self.stage == 'preparing':
+                e.Tick()
+                self.wait += 1
+                standby = e.prepared.get(self.cues[1]['id'])
+                if standby and not standby.get('loading'):
+                    self.row('automatic_ready', 1, 'loaded', True)
+                    self.check('only_first_triggered', e.engine.triggered == {self.cues[0]['id']})
+                    self.check('ready_status', h.par.Standbystatus.eval() == 'AUTO 002 READY')
+                    self.standby = standby
+                    self.go(1, 'second')
+                    self.row('ready_go_wait', 1, 'waiting', False)
+                    h.par.Autopreload = False
+                elif self.wait > 900 or e._auto_issue:
+                    raise RuntimeError(e._standby_status())
             elif self.stage == 'second':
+                self.check('go_reused_standby', e.tracks[2] is self.standby)
                 self.row('track_one', 0, 'running')
                 self.row('track_two', 1, 'running')
                 e.Pause()
@@ -158,12 +180,12 @@ class HighlightChecks:
                 self.go(12, 'page')
             elif self.stage == 'page':
                 self.row('page_two_running', 0, 'running', False)
-                self.row('page_two_selected', 1, 'ready', True)
+                self.row('page_two_selected', 1, 'idle', True)
                 self.row('unused_row', 11, 'empty', False)
                 e.Stopall()
-                self.row('stop_clears_play', 0, 'ready', False)
+                self.row('stop_clears_play', 0, 'idle', False)
                 h.par.Cuepage = 1
-                self.row('page_one_no_stale_play', 0, 'ready')
+                self.row('page_one_no_stale_play', 0, 'idle')
                 self.check('no_native_errors_or_warnings', not h.errors(recurse=True) and not h.warnings(recurse=True))
                 self.check('transport_disarmed', e.engine.state == 'stopped' and h.par.Masterblackout and not h.par.Audioenabled)
                 if self.inspect:

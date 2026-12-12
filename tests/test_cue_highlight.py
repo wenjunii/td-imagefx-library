@@ -93,7 +93,7 @@ class CueHighlightTests(unittest.TestCase):
     def test_stop_clears_running_style(self):
         self.playing(0)
         self.ext.tracks.clear(); self.ext.engine.active.clear(); self.ext.engine.state = 'stopped'
-        self.assertEqual(self.ext.CueRowStyle(0)['state'], 'ready')
+        self.assertEqual(self.ext.CueRowStyle(0)['state'], 'idle')
 
     def test_page_and_unused_rows_do_not_leak_old_highlight(self):
         self.playing(12)
