@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Collection
+from dataclasses import dataclass
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import tomllib
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +34,8 @@ MAIN_TOE = "TD_ImageFX_Library.toe"
 NATIVE_RECORD = "docs/native-validation.json"
 BUILDER = "touchdesigner/scripts/build_project.py"
 PUBLIC_CONFIG = ".codex/config.toml.example"
+LOCAL_CHECKER = "tools/verify_local.py"
+MODEL_CHECK = "--check-codex-model"
 SHOW_TRANSFER_TOOL = "tools/check_show_transfer.py"
 SHOW_TRANSFER_SOURCE = "src/tdimagefx/show_transfer.py"
 PACK_SHOW_TOOL = "tools/pack_show.py"
@@ -60,6 +64,24 @@ SHA256 = re.compile(r"[a-f0-9]{64}")
 
 class HandoffError(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class _GuideFeatures:
+    """Capabilities of the verified ZIP, not the machine preparing it."""
+
+    smart_preload: bool = False
+    codex_defaults: bool = False
+
+
+def _has_model_defaults(data: bytes) -> bool:
+    # Old examples may only contain MCP settings. Never echo TOML values.
+    try:
+        config = tomllib.loads(data.decode("utf-8"))
+    except ValueError:
+        return False
+    return all(isinstance(config.get(key), str) and config[key].strip()
+               for key in ("model", "model_reasoning_effort"))
 
 
 def _git(root: Path, *args: str) -> bytes:
@@ -128,9 +150,10 @@ def _archive_inventory(archive: zipfile.ZipFile, prefix: str, expected: dict[str
     return entries
 
 
-def _verify_archive(path: Path, prefix: str, expected: dict[str, str]) -> tuple[dict, int, bool]:
+def _verify_archive(path: Path, prefix: str, expected: dict[str, str]) -> tuple[dict, int, _GuideFeatures]:
     digests, sizes, record = {}, {}, None
     preload_sources = set()
+    model_example = model_checker = False
     with zipfile.ZipFile(path) as archive:
         for name, entry in _archive_inventory(archive, prefix, expected).items():
             data = archive.read(entry)
@@ -146,6 +169,12 @@ def _verify_archive(path: Path, prefix: str, expected: dict[str, str]) -> tuple[
             digests[name], sizes[name] = hashlib.sha256(data).hexdigest(), len(data)
             if name in SMART_PRELOAD_MARKERS and all(marker in data for marker in SMART_PRELOAD_MARKERS[name]):
                 preload_sources.add(name)
+            if name == PUBLIC_CONFIG:
+                model_example = _has_model_defaults(data)
+            if name == LOCAL_CHECKER:
+                model_checker = all(marker in data for marker in (
+                    MODEL_CHECK.encode("ascii"), b"def _check_codex_model(", b"return _check_codex_model()",
+                ))
             if name == NATIVE_RECORD:
                 try:
                     record = json.loads(data)
@@ -188,18 +217,27 @@ def _verify_archive(path: Path, prefix: str, expected: dict[str, str]) -> tuple[
         for name, digest in sources.items():
             require_hash(name, digest)
     # Guide capability only: keep existing receipts valid and unchanged.
-    smart_preload = preload_sources == SMART_PRELOAD_MARKERS.keys() and preload_sources.issubset(record["show_sources"])
+    features = _GuideFeatures(
+        smart_preload=preload_sources == SMART_PRELOAD_MARKERS.keys() and preload_sources.issubset(record["show_sources"]),
+        codex_defaults=model_example and model_checker,
+    )
     facts = {"main_toe_sha256": digests[MAIN_TOE], "tracked_files": len(expected)}
-    return facts, len(recorded), smart_preload
+    return facts, len(recorded), features
 
 
-def _instructions(archive: str, commit: str, files: Collection[str], *, smart_preload: bool = False) -> str:
+def _archive_name(target: str, commit: str) -> str:
+    return f"ImageFX-{target}-{commit[:12]}.zip"
+
+
+def _instructions(target: str, commit: str, files: Collection[str], *, features: _GuideFeatures = _GuideFeatures()) -> str:
     paths = set(files)
     lines = [
         f"Prepared locally from commit {commit}. Nothing was transferred.", "",
+        "Before transfer, recheck this bundle in the original Git checkout:",
+        f"  py -3.11 tools/prepare_offline_handoff.py --revision {commit} --target {target} --verify-only", "",
         "When ready, stop playback on the destination and keep its working checkout,",
         "show JSON, media, output mapping, motion workers and machine settings intact.",
-        f"Transfer {archive}, SHA256.txt, INSTALL.txt, and handoff.json.",
+        f"Transfer {_archive_name(target, commit)}, SHA256.txt, INSTALL.txt, and handoff.json.",
         "Compare the ZIP to the known source SHA-256 before extraction.",
         "On Windows, use Get-FileHash -Algorithm SHA256 with the transferred ZIP.",
         "Extract to a separate folder and keep the entire checkout together.",
@@ -231,7 +269,7 @@ def _instructions(archive: str, commit: str, files: Collection[str], *, smart_pr
         "physical outputs closed. Load the chosen target-local test copy, then run",
         "Pre-Show Check and Rehearsal Log off-air.",
     ]
-    if smart_preload:
+    if features.smart_preload:
         lines += [
             "", "Rehearse Smart Auto-Preload off-air at the destination's show size and FPS:",
             "Use two consecutive visual cues with manual GO. Keep both blackouts on,",
@@ -268,6 +306,17 @@ def _instructions(archive: str, commit: str, files: Collection[str], *, smart_pr
         "If verification fails, close the new session and reopen the old checkout.",
         "See docs/offline-handoff.md in checkouts that include the handoff tooling.",
     ]
+    if features.codex_defaults:
+        lines += [
+            "", "Optional Codex defaults - skip for TouchDesigner playback:",
+            f"Use only the model and model_reasoning_effort values from {PUBLIC_CONFIG}.",
+            "In a trusted checkout, add or update those two keys above the first table",
+            "in the destination's .codex/config.toml. Preserve its MCP settings.",
+            "Do not copy private configuration or enable the example's placeholder paths.",
+            "Check the saved settings from the checkout root:",
+            f"  py -3.11 {LOCAL_CHECKER} {MODEL_CHECK}",
+            "This checks the file, not model availability or the active session.",
+        ]
     return "\n".join(lines) + "\n"
 
 
@@ -310,18 +359,18 @@ def prepare_handoff(root: Path, revision: str, target: str) -> Path:
     reject_links(root, parent)
     if not parent.resolve(strict=True).is_relative_to(root / "build"):
         raise HandoffError("Handoff output escapes the build directory")
-    label = f"ImageFX-{target}-{output.name}.zip"
+    label = _archive_name(target, commit)
     prefix = f"td-imagefx-library-{output.name}/"
     with tempfile.TemporaryDirectory(prefix=".handoff-", dir=parent) as temp:
         stage = Path(temp) / "ready"
         stage.mkdir()
         archive = stage / label
         _git(root, "archive", "--format=zip", "--prefix=" + prefix, "--output=" + str(archive), commit)
-        facts, native_count, smart_preload = _verify_archive(archive, prefix, expected)
+        facts, native_count, features = _verify_archive(archive, prefix, expected)
         checksum = _checksum(archive)
         report = _receipt(archive, commit, target, checksum, facts, native_count)
         (stage / "SHA256.txt").write_text(f"{checksum} *{label}\n", encoding="utf-8")
-        instructions = _instructions(label, commit, expected.keys(), smart_preload=smart_preload)
+        instructions = _instructions(target, commit, expected.keys(), features=features)
         (stage / "INSTALL.txt").write_text(instructions, encoding="utf-8")
         (stage / "handoff.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         reject_links(root, output)
@@ -329,11 +378,11 @@ def prepare_handoff(root: Path, revision: str, target: str) -> Path:
     return output
 
 
-def _checked_handoff(root: Path, revision: str, target: str) -> tuple[Path, str, dict[str, str], bool]:
+def _checked_handoff(root: Path, revision: str, target: str) -> tuple[Path, str, dict[str, str], _GuideFeatures]:
     root, commit, output = _handoff_location(root, revision, target)
     if not output.is_dir():
         raise HandoffError(f"No prepared handoff at {output}; nothing was created")
-    archive = output / f"ImageFX-{target}-{output.name}.zip"
+    archive = output / _archive_name(target, commit)
     checksum_file = output / "SHA256.txt"
     receipt_file = output / "handoff.json"
     files = (archive, checksum_file, receipt_file, output / "INSTALL.txt")
@@ -360,16 +409,16 @@ def _checked_handoff(root: Path, revision: str, target: str) -> tuple[Path, str,
     if checksum != receipt.get("archive_sha256"):
         raise HandoffError("ZIP SHA-256 does not match handoff.json")
     expected = _committed_files(root, commit)
-    facts, native_count, smart_preload = _verify_archive(archive, f"td-imagefx-library-{output.name}/", expected)
+    facts, native_count, features = _verify_archive(archive, f"td-imagefx-library-{output.name}/", expected)
     expected_receipt = _receipt(archive, commit, target, checksum, facts, native_count)
     if json.dumps(receipt, sort_keys=True) != json.dumps(expected_receipt, sort_keys=True):
         raise HandoffError("handoff.json does not match the verified archive metadata")
-    return archive, commit, expected, smart_preload
+    return output, commit, expected, features
 
 
 def verify_handoff(root: Path, revision: str, target: str) -> Path:
     """Recheck an existing bundle against a pinned local Git revision, without writes."""
-    return _checked_handoff(root, revision, target)[0].parent
+    return _checked_handoff(root, revision, target)[0]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -383,8 +432,8 @@ def main(argv: list[str] | None = None) -> int:
     action = verify_handoff if args.verify_only else prepare_handoff
     try:
         if args.print_install:
-            archive, commit, files, smart_preload = _checked_handoff(ROOT, args.revision, args.target)
-            print(_instructions(archive.name, commit, files.keys(), smart_preload=smart_preload), end="")
+            _, commit, files, features = _checked_handoff(ROOT, args.revision, args.target)
+            print(_instructions(args.target, commit, files.keys(), features=features), end="")
             return 0
         output = action(ROOT, args.revision, args.target)
     except (ValueError, OSError, SecurityError, zipfile.BadZipFile) as exc:

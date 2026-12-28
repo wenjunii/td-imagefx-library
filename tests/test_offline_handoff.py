@@ -234,13 +234,55 @@ class OfflineHandoffTests(unittest.TestCase):
         self.assertIn('".imagefx/shows/YourShow.json"', notes)
         self.assertLess(notes.index(handoff.SHOW_TRANSFER_TOOL), notes.index("Open TD_ImageFX_Library.toe"))
 
+    def test_recheck_command_pins_the_resolved_commit_and_target(self):
+        folder = self.prepare("HEAD", "test-rig")
+        notes = (folder/"INSTALL.txt").read_text(encoding="utf-8")
+        command = f"py -3.11 tools/prepare_offline_handoff.py --revision {self.pinned} --target test-rig --verify-only"
+        self.assertIn(command, notes)
+        self.assertLess(notes.index(command), notes.index(f"Transfer ImageFX-test-rig-{self.pinned[:12]}.zip"))
+
+    def add_codex_sources(self):
+        self.write(".codex/config.toml.example",
+                   'model = "public-fixture"\nmodel_reasoning_effort = "xhigh"\n[mcp_servers.test]\ncwd = "placeholder-dir"\n')
+        self.write("tools/verify_local.py",
+                   'raise RuntimeError("must never execute bundled code")\n'
+                   'def _check_codex_model(): pass\n'
+                   'def main():\n    parser.add_argument("--check-codex-model")\n    return _check_codex_model()\n')
+
+    def test_codex_notes_require_top_level_public_defaults(self):
+        for example in (b"invalid =", b"\xff", b'model = "test"', b'model_reasoning_effort = "xhigh"',
+                        b'[mcp_servers.test]\nmodel = "nested"\nmodel_reasoning_effort = "xhigh"',
+                        b'model = " "\nmodel_reasoning_effort = "xhigh"', b'model = 1\nmodel_reasoning_effort = "xhigh"'):
+            with self.subTest(example=example):
+                self.assertFalse(handoff._has_model_defaults(example))
+
+    def test_codex_notes_depend_on_the_archived_example_and_checker_not_local_files(self):
+        self.add_codex_sources()
+        self.write("tools/verify_local.py", "# Earlier checker without model support\n")
+        self.commit()
+        older = self.git("rev-parse", "HEAD")
+        self.add_codex_sources()
+        self.commit()
+        command = "py -3.11 tools/verify_local.py --check-codex-model"
+        self.assertNotIn(command, (self.prepare(older)/"INSTALL.txt").read_text(encoding="utf-8"))
+        self.write(".codex/config.toml", 'model = "private-fixture"\n')
+        self.write(".codex/config.toml.example", "# No defaults in the working tree\n")
+        self.write("tools/verify_local.py", "# No checker in the working tree\n")
+        notes = (self.prepare()/"INSTALL.txt").read_text(encoding="utf-8")
+        self.assertIn(command, notes)
+        self.assertIn("skip for TouchDesigner playback", notes)
+        self.assertIn("Preserve its MCP settings", notes)
+        self.assertIn("model and model_reasoning_effort", notes)
+        for value in ("private-fixture", "public-fixture", "placeholder-dir"):
+            self.assertNotIn(value, notes)
+
     def test_pack_show_notes_require_all_runtime_files_and_use_target_copy(self):
         files = {handoff.PACK_SHOW_TOOL, handoff.PACK_SHOW_SOURCE, handoff.SHOW_TRANSFER_SOURCE}
         for name in files:
             with self.subTest(missing=name):
-                self.assertNotIn("private Pack Show folder", handoff._instructions("fixture.zip", self.pinned, files - {name}))
+                self.assertNotIn("private Pack Show folder", handoff._instructions("test-rig", self.pinned, files - {name}))
         files.add(handoff.SHOW_TRANSFER_TOOL)
-        notes = handoff._instructions("fixture.zip", self.pinned, files)
+        notes = handoff._instructions("test-rig", self.pinned, files)
         self.assertIn("Copy the complete show pack separately", notes)
         self.assertIn("Load target.show.json, not preview.show.json.", notes)
         self.assertLess(notes.index("pack_show.py verify"), notes.index("pack_show.py prepare-target"))
@@ -253,8 +295,8 @@ class OfflineHandoffTests(unittest.TestCase):
         command = "py -3.11 tools/review_rehearsal.py --latest"
         for name in files:
             with self.subTest(missing=name):
-                self.assertNotIn(command, handoff._instructions("fixture.zip", self.pinned, files - {name}))
-        notes = handoff._instructions("fixture.zip", self.pinned, files)
+                self.assertNotIn(command, handoff._instructions("test-rig", self.pinned, files - {name}))
+        notes = handoff._instructions("test-rig", self.pinned, files)
         self.assertLess(notes.index("Pre-Show Check and Rehearsal Log off-air"),
                         notes.index("Stop & Save Rehearsal Log"))
         self.assertLess(notes.index("Stop & Save Rehearsal Log"), notes.index(command))
@@ -266,8 +308,8 @@ class OfflineHandoffTests(unittest.TestCase):
         heading = "For cues using recorded Dance Force:"
         for name in handoff.RECORDED_DANCE_FORCE_FILES:
             with self.subTest(missing=name):
-                self.assertNotIn(heading, handoff._instructions("fixture.zip", self.pinned, files - {name}))
-        notes = handoff._instructions("fixture.zip", self.pinned, files)
+                self.assertNotIn(heading, handoff._instructions("test-rig", self.pinned, files - {name}))
+        notes = handoff._instructions("test-rig", self.pinned, files)
         self.assertIn("prepared motion JSON with the private show", notes)
         self.assertIn("Playback does not need the original dancer video or another analysis run.", notes)
         self.assertIn("destination's show canvas size and target FPS", notes)
@@ -319,6 +361,7 @@ class OfflineHandoffTests(unittest.TestCase):
 
     def test_print_install_checks_the_pinned_archive_without_rewriting_legacy_notes(self):
         self.add_preload_sources()
+        self.add_codex_sources()
         files = {handoff.PACK_SHOW_TOOL, handoff.PACK_SHOW_SOURCE, handoff.SHOW_TRANSFER_TOOL}
         for name in files | handoff.REHEARSAL_REVIEW_FILES | handoff.RECORDED_DANCE_FORCE_FILES:
             self.write(name, "# Bundled tool fixture\n")
@@ -335,6 +378,7 @@ class OfflineHandoffTests(unittest.TestCase):
         self.assertIn("tools/review_rehearsal.py --latest", stdout.getvalue())
         self.assertIn("For cues using recorded Dance Force:", stdout.getvalue())
         self.assertIn("Visual Standby", stdout.getvalue())
+        self.assertIn("tools/verify_local.py --check-codex-model", stdout.getvalue())
         self.assertLess(current.index("Visual Standby"), current.index("Stop & Save Rehearsal Log"))
         self.assertEqual(current, stdout.getvalue())
         self.assertEqual(before, {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in folder.iterdir()})
