@@ -9,18 +9,19 @@ separate from the transfer.
 
 1. Identify a reviewed Git commit that contains a clean native build and its
    `docs/native-validation.json`. Keep the source checkout as-is. The full
-   commit below is the merged Smart Auto-Preload build (#43). It includes
-   Show Transfer Check, handoff re-verification, Pack Show, Rehearsal Review
-   and optimized recorded Dance Force playback. Only this one application
+   commit below is merged **#45**. It adds the optional Codex defaults example
+   and checker to the checkout with Smart Auto-Preload, optimized recorded
+   Dance Force, Rehearsal Review, Pack Show, handoff verification and Show
+   Transfer Check. The main TOE is unchanged from #43. Only this application
    ZIP is needed. If already prepared, [recheck it](#recheck-a-prepared-bundle)
    instead of running preparation again.
 
    ```console
-   python tools/prepare_offline_handoff.py --revision bbd8f66c7d67ec12517172b22622eb0e33854454 --target 5090
+   python tools/prepare_offline_handoff.py --revision 6a5a5abbd10bd2d55eaefabfc23eb47e4e4cfd6d --target 5090
    ```
 
-2. Keep the four files created under `build/handoffs/5090/bbd8f66c7d67/`:
-   `ImageFX-5090-bbd8f66c7d67.zip`, `SHA256.txt`, `INSTALL.txt`, and
+2. Keep the four files created under `build/handoffs/5090/6a5a5abbd10b/`:
+   `ImageFX-5090-6a5a5abbd10b.zip`, `SHA256.txt`, `INSTALL.txt`, and
    `handoff.json`. The target label is only a folder name, not a device address.
    Nothing is transferred, activated, installed, or published.
 
@@ -38,10 +39,12 @@ From the original checkout, or another trusted Git checkout containing that
 revision and the prepared bundle under the same `build/handoffs/` path, run:
 
 ```console
-python tools/prepare_offline_handoff.py --revision bbd8f66c7d67ec12517172b22622eb0e33854454 --target 5090 --verify-only
+python tools/prepare_offline_handoff.py --revision 6a5a5abbd10bd2d55eaefabfc23eb47e4e4cfd6d --target 5090 --verify-only
 ```
 
-This compares the existing ZIP's size and SHA-256 with the sidecars and rechecks
+For a different bundle, use its own commit and target. New checklists include
+the exact recheck command. Run it on the source, not in the extracted ZIP.
+It compares the existing ZIP's size and SHA-256 with the sidecars and rechecks
 its committed files, credential scan, and TOE/TOX integrity against the pinned
 revision. It works on previously prepared bundles without regenerating their
 notes. A missing or changed bundle fails the check; nothing is written or
@@ -55,7 +58,26 @@ verification and prints instructions to the terminal without changing
 and features, so an existing archive does not need to be rebuilt for a guide
 update. The Smart Auto-Preload steps require the controls and runtime in the
 verified ZIP's native build record. Having newer scripts in your current
-checkout does not make those steps appear for an older build.
+checkout does not make those steps appear for an older build. The Codex
+section likewise requires both top-level defaults in the archived public
+example and a bundled checker that supports `--check-codex-model`.
+
+## Optional development settings
+
+**Skip this for show playback.** For development, follow the
+[project-local Codex instructions](../README.md#optional-codex-defaults-for-imagefx-development)
+in the trusted destination checkout. Use only `model` and
+`model_reasoning_effort` from `.codex/config.toml.example`. Add or update them
+above the first table in the destination's own `.codex/config.toml`. Do not
+copy the source machine's private configuration, enable placeholder paths,
+or replace the destination's MCP settings.
+
+```powershell
+py -3.11 tools/verify_local.py --check-codex-model
+```
+
+This checks saved preferences against that checkout's example. It does not
+select a model, check account access, or start Codex, MCP or TouchDesigner.
 
 ## Check a saved show
 
@@ -157,7 +179,7 @@ must not be committed or added to the offline application ZIP.
    `SHA256.txt`. On Windows, run this in the ZIP's directory:
 
    ```powershell
-   Get-FileHash -LiteralPath '.\ImageFX-5090-bbd8f66c7d67.zip' -Algorithm SHA256
+   Get-FileHash -LiteralPath '.\ImageFX-5090-6a5a5abbd10b.zip' -Algorithm SHA256
    ```
 
    Stop if the hash differs. Extract to a separate folder; do not overwrite
