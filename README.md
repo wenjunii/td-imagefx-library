@@ -624,7 +624,7 @@ cd td-imagefx-library
 
 The clean Windows release build used TouchDesigner `2025.32820` and validated all 96 current effects with 124 versioned effect `.tox` files, nineteen core `.tox` files, one library `.toe`, 96 previews, 96 visual baselines, and 96 benchmark samples.
 That build report contains zero shader, preview, or builder errors.
-A fresh repository run completed 1047 tests successfully; Windows environments
+A fresh repository run completed 1050 tests successfully; Windows environments
 without symlink permissions may skip four link tests. The retired dance-driven
 backdrop remains source/test-only and is not installed in the main TOE.
 Install `requirements-test.txt` first (NumPy is used by motion-math tests, not by
@@ -725,6 +725,35 @@ Reusable core components use component-relative callback and feedback-state targ
 The effect browser now reloads its selected preview one frame after project
 startup or component creation. This prevents a valid gallery file from
 appearing black/transparent until the first manual selection change.
+
+### Optional Codex defaults for ImageFX development
+
+To use GPT-6.3 Astra with Extra High reasoning in a trusted checkout, add or
+update these two keys **above the first table** in the Git-ignored
+`.codex/config.toml`. Keep any existing MCP settings. For a model-only setup,
+these two lines are enough:
+
+```toml
+model = "gpt-6.3-astra"
+model_reasoning_effort = "xhigh"
+```
+
+Check the saved defaults without starting Codex, MCP or TouchDesigner.
+On Windows use the Python 3.11 launcher below; elsewhere use `python3` (3.11+):
+
+```console
+py -3.11 tools/verify_local.py --check-codex-model
+```
+
+This optional command compares the two settings with the
+[public example](.codex/config.toml.example) without printing local values.
+It does not run the full repository checks or confirm the active session.
+Start a new session and check the model picker for availability. See
+[Codex project configuration](https://developers.openai.com/codex/config-basic/)
+and [reasoning settings](https://developers.openai.com/codex/config-reference/).
+These defaults are not required for TouchDesigner playback or show transfer.
+
+### Optional TouchDesigner knowledge bridge
 
 For knowledge-grounded live inspection, use the separate [Embody, Envoy, and TD knowledge integration](docs/embody-envoy-integration.md). It combines the local TouchDesigner knowledge index with Envoy's live tools and a checked ImageFX project profile. Embody runs in an ignored QA harness, never inside the canonical builder-owned `.toe`.
 

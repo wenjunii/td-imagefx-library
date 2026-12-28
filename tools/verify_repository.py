@@ -730,11 +730,22 @@ def _check_embody_integration() -> None:
         )
 
     codex_example_text = codex_example_path.read_text(encoding="utf-8")
+    try:
+        codex = tomllib.loads(codex_example_text)
+    except tomllib.TOMLDecodeError:
+        raise VerificationError("Invalid TOML in the public Codex example") from None
+    if codex.get("model") != "gpt-6.3-astra" or codex.get("model_reasoning_effort") != "xhigh":
+        raise VerificationError("Expected top-level ImageFX model and reasoning defaults in the Codex example")
+    servers = codex.get("mcp_servers")
+    bridge = servers.get("td-knowledge") if isinstance(servers, dict) else None
+    bridge_args = bridge.get("args") if isinstance(bridge, dict) else None
     if (
-        "[mcp_servers.td-knowledge]" not in codex_example_text
-        or "--project-context" not in codex_example_text
-        or "--envoy-config" not in codex_example_text
-        or "--faiss-db" not in codex_example_text
+        not isinstance(bridge_args, list)
+        or "--project-context" not in bridge_args
+        or "--envoy-config" not in bridge_args
+        or "--faiss-db" not in bridge_args
+        or bridge.get("command") != server.get("command")
+        or bridge.get("cwd") != server.get("cwd")
         or "ABSOLUTE" not in codex_example_text
         or "wenju" in codex_example_text.lower()
         or re.search(

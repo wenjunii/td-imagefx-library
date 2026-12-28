@@ -1,7 +1,11 @@
-# Copy this file to .codex/config.toml and replace every placeholder with an
-# absolute local path. The local config is ignored because these paths are
-# machine-specific.
+# Optional ImageFX development defaults. Keep these above all [tables].
+# If .codex/config.toml exists, edit just these two keys; do not overwrite it.
+# Omit them to inherit the client's model and reasoning settings.
+model = "gpt-6.3-astra"
+model_reasoning_effort = "xhigh"
 
+# Optional TouchDesigner bridge. Replace all placeholders with absolute local
+# paths before enabling it, or omit this entire table for model-only setup.
 [mcp_servers.td-knowledge]
 command = 'C:\ABSOLUTE\PATH\TO\td-knowledge-mcp\.venv\Scripts\python.exe'
 cwd = 'C:\ABSOLUTE\PATH\TO\td-knowledge-mcp'
