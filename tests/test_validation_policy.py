@@ -25,7 +25,9 @@ class LocalSafetyGateTests(unittest.TestCase):
         self.run = self.enterContext(mock.patch.object(verify_local.subprocess, "run"))
 
     def test_default_runs_history_then_one_verifier_from_repository_root(self) -> None:
-        self.assertEqual(verify_local.main([]), 0)
+        with mock.patch.object(verify_local, "CODEX_CONFIG") as private:
+            self.assertEqual(verify_local.main([]), 0)
+            private.read_text.assert_not_called()
         self.numpy.assert_called_once_with("numpy")
         self.assertEqual(self.run.call_args_list, [
             mock.call(
@@ -35,6 +37,39 @@ class LocalSafetyGateTests(unittest.TestCase):
             mock.call([sys.executable, "tools/verify_repository.py"], cwd=ROOT, check=True),
         ])
         self.assertIn("Native rendering, CUDA", self.output.getvalue())
+
+    def test_codex_model_check_is_opt_in_and_independent_of_the_bridge(self) -> None:
+        defaults = 'model = "gpt-6.3-astra"\nmodel_reasoning_effort = "xhigh"\n'
+        with mock.patch.object(verify_local, "CODEX_CONFIG") as private:
+            for extra in ("", '[mcp_servers.td-knowledge]\ncommand = "private-value"\n'):
+                private.read_text.return_value = defaults + extra
+                self.assertEqual(verify_local.main(["--check-codex-model"]), 0)
+        self.assertNotIn("private-value", self.output.getvalue())
+        self.numpy.assert_not_called()
+        self.run.assert_not_called()
+
+    def test_codex_model_check_rejects_nested_or_different_defaults_without_echoing_values(self) -> None:
+        with mock.patch.object(verify_local, "CODEX_CONFIG") as private:
+            for text, field in (
+                ('[mcp_servers.td-knowledge]\nmodel = "gpt-6.3-astra"\nmodel_reasoning_effort = "xhigh"', "model"),
+                ('model = "private-value"\nmodel_reasoning_effort = "xhigh"', "model"),
+                ('model = "gpt-6.3-astra"\nmodel_reasoning_effort = "high"', "model_reasoning_effort"),
+            ):
+                with self.subTest(field=field):
+                    private.read_text.return_value = text
+                    self.assertEqual(verify_local.main(["--check-codex-model"]), 1)
+                    self.assertIn(f"top-level {field} ", self.output.getvalue())
+        self.assertNotIn("private-value", self.output.getvalue())
+        self.run.assert_not_called()
+
+    def test_codex_model_check_handles_missing_or_invalid_private_config(self) -> None:
+        with mock.patch.object(verify_local, "CODEX_CONFIG") as private:
+            private.read_text.return_value = 'model = "private-value"\nmodel = "duplicate"'
+            self.assertEqual(verify_local.main(["--check-codex-model"]), 1)
+            private.read_text.side_effect = FileNotFoundError("private-path")
+            self.assertEqual(verify_local.main(["--check-codex-model"]), 1)
+        self.assertNotIn("private-", self.output.getvalue())
+        self.run.assert_not_called()
 
     def test_explicit_local_base_is_passed_as_one_argument(self) -> None:
         self.assertEqual(verify_local.main(["--base", "HEAD~3"]), 0)

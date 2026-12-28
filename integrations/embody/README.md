@@ -103,10 +103,17 @@ still using another bridge configuration.
 ### Codex project-scoped configuration
 
 Codex can keep a different `td-knowledge` project contract in each trusted
-repository. Copy `.codex/config.toml.example` to `.codex/config.toml`, replace
-the placeholders with absolute local paths, and restart Codex or start a new
-task from this repository. The local file is ignored because its paths are
-machine-specific.
+repository. For a new config, copy [the public example](../../.codex/config.toml.example)
+to `.codex/config.toml`. If that file already exists, merge only the
+`[mcp_servers.td-knowledge]` table; do not overwrite other settings or
+duplicate the table. Replace every placeholder with an absolute local path,
+then restart Codex or start a new task from this repository. Never commit the
+machine-specific file.
+
+The [ImageFX model defaults](../../README.md#optional-codex-defaults-for-imagefx-development)
+are optional and belong above the first TOML table. Omit both keys to keep
+your own model preferences. The model check does not test MCP connectivity;
+use the bridge checker below for that.
 
 The project-scoped entry deliberately uses the same `td-knowledge` server name
 as the user-level entry. Inside this repository, Codex loads the closer
