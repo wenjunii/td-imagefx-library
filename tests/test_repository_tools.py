@@ -310,7 +310,9 @@ class PackageReleaseToolTests(unittest.TestCase):
                     release["manifest_url"],
                 )
 
-            with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "0"}):
+            # Restoring os.environ in place drops empty inherited Git config
+            # entries on Windows, breaking later tests that spawn Git.
+            with mock.patch.object(os, "environ", dict(os.environ, SOURCE_DATE_EPOCH="0")):
                 self.assertEqual(package_release._timestamp(None), "1970-01-01T00:00:00Z")
 
     def test_release_source_binding_requires_tag_and_revision_to_share_a_commit(self) -> None:
@@ -400,6 +402,7 @@ class VerifyRepositoryToolTests(unittest.TestCase):
                           and node.target.id == 'MODULE_SOURCES'
                           for path in ast.literal_eval(node.value))
         self.assertEqual(sources + additions, record_native_validation.MODULE_SOURCES)
+        self.assertIn('touchdesigner/scripts/show_warmup.py', additions)
         self.assertIn('touchdesigner/scripts/show_live_look.py', additions)
         self.assertIn('touchdesigner/extensions/FxRackExt.py', additions)
         for name in ('dance_puppet.py', 'dance_puppet_runtime.py', 'dance_forces.py',

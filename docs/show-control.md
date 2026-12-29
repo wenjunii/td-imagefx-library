@@ -57,7 +57,8 @@ reopens it. It is an operator preview, not an audience output window.
    The full report separates errors, warnings and information. It checks the
    existing media/workflow contract, the GPU selected by TouchDesigner, connected
    display configuration, blackout/calibration state, audio controls and AC power.
-   File existence is not a decoding test: use **Preload Selected** for each cue.
+   File existence is not a decoding test. Use **Warm Up Entire Show** off-air
+   for visuals, or **Preload Selected** to prepare a single cue.
 2. Resolve media/output errors. Blackout and closed-window warnings may be
    intentional before a show; this check never changes them for you. GPU identity
    does not certify that every external CUDA motion worker is running.
@@ -76,6 +77,42 @@ current cue stays on air. This does not advance the new cue's animation clock or
 change its saved parameters. A stalled visual preload reports an error after 90
 seconds without stopping the current track. It is a readiness improvement, not
 a guarantee that an expensive shader/decoder can never stall a frame.
+
+### Warm Up Entire Show
+
+Use this optional pass **before the audience comes in**, after loading a show
+and choosing the intended render size and routing. It checks opening frames,
+not the whole movie or the playback of Follow, Continue and timed cues.
+
+1. Stop transport, finish any look draft, export, sample or rehearsal log,
+   close audience/wall windows, turn audio off and turn **both** Show Master
+   Blackout and Wall Blackout on. Warm-Up never changes these settings for you.
+2. In **Show Control → Pre-Show Check**, click **Warm Up Entire Show**. Watch
+   **Warm-Up Progress** or open **Open Warm-Up Report** while it runs. Keep
+   TouchDesigner's frame loop running. Leave transport stopped until it finishes.
+3. Each enabled visual loads its saved look, checks decoding, and renders the
+   configured **Cue Warm-up** frames at its cue canvas size on one temporary
+   deck. The pass leaves the selected row and a ready visual standby alone.
+   It doesn't press GO, play audio, start a camera or write your show file.
+4. **Cancel Warm-Up** keeps completed rows and discards the temporary deck.
+   **STOP ALL** cancels too, but also clears regular standbys as usual. Changing
+   render settings or leaving the disarmed state interrupts the pass. A native
+   shader compile or decoder call has to return before cancellation takes effect.
+
+Read the report by cue number. **PASS** and **SLOW** both rendered. **SLOW**
+means preparation took at least one second, including frame waits, not that
+playback necessarily dropped frames. **ERROR** includes a reason (for example,
+missing media, a 90-second timeout, or a smaller-than-requested canvas); the
+pass continues with the next row. **SKIP** identifies disabled, nonvisual and
+live-device rows. Movies with audio enabled get a picture-only check. Test
+audio and live inputs separately. Peak GPU MB is TouchDesigner's reported usage
+during the sample, not memory allocated exclusively to the cue; **N/A** means
+unavailable. Total time includes temporary deck creation.
+
+The report is an in-session snapshot. Repeat after changes. A pass can prime
+shared caches, but doesn't keep all decoders open or guarantee smooth playback.
+Use **Preload Selected** for the opening cue and wait for **READY**. Rehearse
+transitions with **Rehearsal Log** before connecting the audience outputs.
 
 ### Smart Auto-Preload
 

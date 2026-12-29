@@ -448,6 +448,7 @@ def _check_native_validation(library_version: str) -> None:
     module_sources += ("touchdesigner/scripts/show_readiness.py",)
     module_sources += ("touchdesigner/scripts/show_rehearsal.py", "src/tdimagefx/rehearsal.py")
     module_sources += ("touchdesigner/scripts/cue_projection.py",)
+    module_sources += ("touchdesigner/scripts/show_warmup.py",)
     if record.get("module_sources") != {path: _sha256(ROOT / path) for path in module_sources}:
         raise VerificationError("Native validation is not bound to current module sources")
     environment = record.get("touchdesigner")
@@ -624,6 +625,7 @@ def _check_embody_integration() -> None:
         # These real-frame standby checks run separately from the blocking suite.
         ROOT / "touchdesigner" / "scripts" / "validate_cue_highlight.py",
         ROOT / "touchdesigner" / "scripts" / "validate_show_readiness.py",
+        ROOT / "touchdesigner" / "scripts" / "validate_show_warmup.py",
         rack_selection_validator_path,
         all_effect_parameter_validator_path,
         particle_validator_path,

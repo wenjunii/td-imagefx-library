@@ -111,6 +111,9 @@ def action(wall,name):
     elif name in ("Checkdisplay","Openwall"):
         show=_show(wall)
         if name=="Openwall" and show is not None:
+            if show.WarmupActive() is True:
+                wall.par.Status="NOT OPENED: cancel Warm-Up first"
+                return
             if show.fetch('imagefx_export_job',None,search=False):
                 wall.par.Status="NOT OPENED: finish/cancel video export or wall recording first"
                 return

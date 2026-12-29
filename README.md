@@ -74,8 +74,9 @@ changes use a crossfade. Old shows keep Crossfade by default. See
 
 ## Pre-show readiness and warm-up
 
-The main `TD_ImageFX_Library.toe` was rebuilt with clean defaults on 2026-12-12.
-It includes Smart Auto-Preload, Rehearsal Log, Spacebar GO, blackout rows that show DONE while the output stays black,
+The main `TD_ImageFX_Library.toe` was rebuilt with clean defaults on 2026-12-29.
+It includes Warm Up Entire Show, Smart Auto-Preload, Rehearsal Log, Spacebar GO,
+blackout rows that show DONE while the output stays black,
 wall-window recovery, GO after saving Cue Notes, and running-cue editor fixes,
 in addition to the running-cue highlights, routing, high-resolution
 review and panoramic Final Crop improvements. Local rebuilds keep their previous
@@ -88,6 +89,14 @@ then **Sample Current Performance** for FPS, frame-time, dropped frames and GPU
 memory. These are local snapshots, not hardware certification; no check opens
 outputs, unmutes audio, changes cues or releases blackout. Use **Open Full Report**
 for details and repeat the sample with your actual running show.
+
+For a visual check before rehearsal, use **Pre-Show Check → Warm Up Entire
+Show** with transport stopped, both blackouts on, audio off and output windows
+closed. **Open Warm-Up Report** shows preparation time, rendered size, sampled
+GPU usage, errors and skipped rows. **Cancel Warm-Up** preserves completed
+rows. This tests pictures, not audio or live cameras, and does not run GO.
+Still preload the opening cue and wait for **READY**. See the
+[warm-up guide](docs/show-control.md#warm-up-entire-show).
 
 For a longer run, choose **Pre-Show Check → Start Rehearsal Log** before GO.
 It tracks each cue's wait, first rendered frame, transitions, timeline drops
@@ -624,7 +633,7 @@ cd td-imagefx-library
 
 The clean Windows release build used TouchDesigner `2025.32820` and validated all 96 current effects with 124 versioned effect `.tox` files, nineteen core `.tox` files, one library `.toe`, 96 previews, 96 visual baselines, and 96 benchmark samples.
 That build report contains zero shader, preview, or builder errors.
-A fresh repository run completed 1053 tests successfully; Windows environments
+A fresh repository run completed 1066 tests successfully; Windows environments
 without symlink permissions may skip four link tests. The retired dance-driven
 backdrop remains source/test-only and is not installed in the main TOE.
 Install `requirements-test.txt` first (NumPy is used by motion-math tests, not by
@@ -1255,12 +1264,26 @@ Each mutating validator restores its parameters, rack preset, routing,
 resolution, source time, and timeline state in its own `finally` block.
 The blocking runner refuses active or paused cues, unfinished look drafts,
 enabled audio, released show/wall blackouts, open physical-output windows,
-active exports and overlapping real-frame audits **before changing anything**.
+active exports, an active **Warm Up Entire Show** pass and overlapping
+real-frame audits **before changing anything**.
 Stop All, finish or cancel the draft/export, close outputs, enable both blackouts
 and disarm audio first. It never closes an operator's window or cancels a job
 just to make a test proceed.
 
-For the new readiness/warm-up controls, load
+To test **Warm Up Entire Show** itself, run this separately in the Textport
+of a freshly opened, disarmed test copy with the timeline playing:
+
+```python
+import runpy
+audit = runpy.run_path(r"C:/absolute/path/to/td-imagefx-library/touchdesigner/scripts/validate_show_warmup.py")
+audit["start"]()
+```
+
+Wait for `Warm-Up: True` and check the new `build/show-warmup/validation.json`
+before another audit. The test deliberately includes a missing movie: that
+row should report **ERROR** and the next panoramic cue should still render.
+
+For the separate readiness, cue preload and wall recording controls, load
 `touchdesigner/scripts/validate_show_readiness.py` into a temporary Text DAT and
 call its module's `start(repo_root)` in the disposable session. This separate
 real-frame regression checks slider endpoints/defaults, every target-FPS menu
@@ -1344,6 +1367,7 @@ session, never while a show is playing:
 | `validate_live_recording_cadence.py` | Off-air moving wall/review 30/60 FPS benchmark, encoder quality and drop timing |
 | `validate_show_review_export.py` | Cue/draft/flow exports, aspect preservation and full-resolution review color order |
 | `validate_show_readiness.py` | Both preload switches and defaults, read-only Visual Standby, pre-show controls, performance sampling and wall warm-up/recording |
+| `validate_show_warmup.py` | Cancel/restart, standby preservation, silent movie, missing media recovery and 5760 × 1080 panorama pixels |
 
 The puppet clock test defaults to the generated AV fixture above, not private
 character movies; explicit prepared files can be supplied for a separate artistic

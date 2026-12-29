@@ -227,6 +227,8 @@ def on_pulse(show, name):
             return True
         if show.fetch('imagefx_export_job', None, search=False):
             raise ValueError('Finish/cancel video export or wall recording before opening or checking outputs')
+        if name == 'Openoutput' and show.WarmupActive() is True:
+            raise ValueError('Cancel Warm-Up before opening outputs')
         plan, message = check(show)
         if name == 'Openoutput':
             # Mutually exclusive routes. Failed validation leaves existing

@@ -47,6 +47,7 @@ MODULE_SOURCES += ("touchdesigner/scripts/dance_forces.py", "touchdesigner/scrip
 MODULE_SOURCES += ("touchdesigner/scripts/show_readiness.py",)
 MODULE_SOURCES += ("touchdesigner/scripts/show_rehearsal.py", "src/tdimagefx/rehearsal.py")
 MODULE_SOURCES += ("touchdesigner/scripts/cue_projection.py",)
+MODULE_SOURCES += ("touchdesigner/scripts/show_warmup.py",)
 
 
 class NativeValidationError(RuntimeError):

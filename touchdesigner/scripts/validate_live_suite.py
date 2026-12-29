@@ -118,6 +118,8 @@ def _require_safe_session(demo):
     ext = show.ext.ShowControlExt
     if ext.engine.state != "stopped" or ext._look_edit is not None:
         raise RuntimeError("Stop All and finish/cancel the look draft before QA")
+    if hasattr(ext, "WarmupActive") and ext.WarmupActive():
+        raise RuntimeError("Wait for Warm Up Entire Show to finish before QA")
     if show.par.Audioenabled or not show.par.Masterblackout or not wall.par.Blackout:
         raise RuntimeError("Disarm audio and enable show/wall blackouts before QA")
     runtime = show.op("show_output_mode")

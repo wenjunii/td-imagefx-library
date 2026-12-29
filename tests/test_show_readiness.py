@@ -134,6 +134,7 @@ class NativeReadinessAuditGuardTests(unittest.TestCase):
         show = Mock()
         show.ext.ShowControlExt.engine.state = 'stopped'
         show.ext.ShowControlExt._look_edit = None
+        show.ext.ShowControlExt.WarmupActive.return_value = False
         show.par.Audioenabled = False
         show.par.Masterblackout = True
         show.parent.return_value.op.return_value.par.Blackout = True

@@ -667,6 +667,8 @@ def _set_time(deck, modules, seconds):
 
 def start_export(show):
     import td
+    if show.WarmupActive():
+        raise ValueError('Cancel Warm-Up before exporting')
     if show.fetch(JOB_KEY, None, search=False):
         raise ValueError('An export is already running')
     values = [show.par[name].eval() for name in (
