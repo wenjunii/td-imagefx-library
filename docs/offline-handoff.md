@@ -9,19 +9,20 @@ separate from the transfer.
 
 1. Identify a reviewed Git commit that contains a clean native build and its
    `docs/native-validation.json`. Keep the source checkout as-is. The full
-   commit below is merged **#45**. It adds the optional Codex defaults example
-   and checker to the checkout with Smart Auto-Preload, optimized recorded
-   Dance Force, Rehearsal Review, Pack Show, handoff verification and Show
-   Transfer Check. The main TOE is unchanged from #43. Only this application
+   commit below is merged **#47**. Its rebuilt main TOE includes **Warm Up
+   Entire Show**. The checkout also includes the optional Codex defaults
+   example and checker, Smart Auto-Preload, optimized recorded Dance Force,
+   Rehearsal Review, Pack Show, handoff verification and Show Transfer Check.
+   Unlike #45, this update requires the new TOE. Only this application
    ZIP is needed. If already prepared, [recheck it](#recheck-a-prepared-bundle)
    instead of running preparation again.
 
    ```console
-   python tools/prepare_offline_handoff.py --revision 6a5a5abbd10bd2d55eaefabfc23eb47e4e4cfd6d --target 5090
+   python tools/prepare_offline_handoff.py --revision 2aa7d6e5aa6018708a3c85f9d04e71428830222b --target 5090
    ```
 
-2. Keep the four files created under `build/handoffs/5090/6a5a5abbd10b/`:
-   `ImageFX-5090-6a5a5abbd10b.zip`, `SHA256.txt`, `INSTALL.txt`, and
+2. Keep the four files created under `build/handoffs/5090/2aa7d6e5aa60/`:
+   `ImageFX-5090-2aa7d6e5aa60.zip`, `SHA256.txt`, `INSTALL.txt`, and
    `handoff.json`. The target label is only a folder name, not a device address.
    Nothing is transferred, activated, installed, or published.
 
@@ -39,7 +40,7 @@ From the original checkout, or another trusted Git checkout containing that
 revision and the prepared bundle under the same `build/handoffs/` path, run:
 
 ```console
-python tools/prepare_offline_handoff.py --revision 6a5a5abbd10bd2d55eaefabfc23eb47e4e4cfd6d --target 5090 --verify-only
+python tools/prepare_offline_handoff.py --revision 2aa7d6e5aa6018708a3c85f9d04e71428830222b --target 5090 --verify-only
 ```
 
 For a different bundle, use its own commit and target. New checklists include
@@ -56,9 +57,11 @@ source Git checkout with the updated handoff script. It runs the same
 verification and prints instructions to the terminal without changing
 `INSTALL.txt` or any other bundle file. It only shows steps for bundled tools
 and features, so an existing archive does not need to be rebuilt for a guide
-update. The Smart Auto-Preload steps require the controls and runtime in the
-verified ZIP's native build record. Having newer scripts in your current
-checkout does not make those steps appear for an older build. The Codex
+update. Smart Auto-Preload and Warm Up Entire Show are detected separately.
+Each needs both the controls and runtime in the ZIP's verified native build
+record. For example, #45 shows Smart Auto-Preload but not Warm Up Entire Show,
+even if the source machine now has #47. Use `source_commit` from the bundle's
+`handoff.json`, not an older example in the archived README. The Codex
 section likewise requires both top-level defaults in the archived public
 example and a bundled checker that supports `--check-codex-model`.
 
@@ -179,7 +182,7 @@ must not be committed or added to the offline application ZIP.
    `SHA256.txt`. On Windows, run this in the ZIP's directory:
 
    ```powershell
-   Get-FileHash -LiteralPath '.\ImageFX-5090-6a5a5abbd10b.zip' -Algorithm SHA256
+   Get-FileHash -LiteralPath '.\ImageFX-5090-2aa7d6e5aa60.zip' -Algorithm SHA256
    ```
 
    Stop if the hash differs. Extract to a separate folder; do not overwrite
@@ -198,8 +201,23 @@ must not be committed or added to the offline application ZIP.
 4. Open `TD_ImageFX_Library.toe` from the extracted checkout with both blackouts
    enabled, audio off, and physical output windows closed. Point **Show File**
    at the chosen test copy. Do not resave the original show while checking.
-5. Run **Pre-Show Check** and confirm the correct GPU is selected. Exercise
-   **Rehearsal Log** on representative cues.
+5. Run **Pre-Show Check**. Confirm the GPU, cue routing and intended canvas
+   size. If you need a cold-start comparison, record a separate first run
+   with **Rehearsal Log** before warming any cues. Stop playback and save
+   that log before the following pass.
+
+   In builds with [Warm Up Entire Show](show-control.md#warm-up-entire-show),
+   keep both blackouts on, audio off and output windows closed. Stop the show
+   transport, finish edits, exports and performance samples, and leave the
+   TouchDesigner timeline playing. Select **Pre-Show Check → Warm Up Entire
+   Show**. **Cancel Warm-Up** keeps partial results; restart the pass for a
+   complete report. Under **Open Warm-Up Report**, check actual canvas sizes,
+   inspect **SLOW** rows, and resolve **ERROR** rows before repeating. **SKIP**
+   includes disabled, nonvisual and live-device cues. This only checks opening
+   frames, not audio, live inputs or playback over a full cue.
+
+   After the pass, start a new **Rehearsal Log**. Use **Preload Selected**
+   for the first visual and wait for **READY** before GO.
 
    For [Smart Auto-Preload](show-control.md#smart-auto-preload), choose two
    consecutive visual cues with manual GO and no embedded audio or live camera.

@@ -50,10 +50,16 @@ RECORDED_DANCE_FORCE_FILES = frozenset((
 ))
 # Older builds have the same paths. Look for the controls and their implementation
 # in the ZIP's native-bound sources, without importing code from the handoff.
+SHOW_CONTROL_EXT = "touchdesigner/extensions/ShowControlExt.py"
 SMART_PRELOAD_MARKERS = {
     "touchdesigner/scripts/build_show_control.py": (b"Smart Auto-Preload", b"Adaptive Preload Budget", b"Visual Standby"),
-    "touchdesigner/extensions/ShowControlExt.py": (b"def _auto_preload(", b"def _standby_status("),
+    SHOW_CONTROL_EXT: (b"def _auto_preload(", b"def _standby_status("),
     "src/tdimagefx/show.py": (b"def automatic_visual(", b"def preload_budget_ms("),
+}
+WARMUP_MARKERS = {
+    SHOW_CONTROL_EXT: (b"def WarmupActive(", b"self._warmup.step("),
+    "touchdesigner/scripts/show_readiness.py": (b"Warm Up Entire Show", b"Cancel Warm-Up", b"Open Warm-Up Report"),
+    "touchdesigner/scripts/show_warmup.py": (b"class Warmup:", b"def _off_air(", b"def on_pulse("),
 }
 LOCAL_PARTS = {".git", ".imagefx", ".codex", ".venv", ".embody", "build", "env", "venv", "__pycache__"}
 PRIVATE_TYPES = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".mp3", ".wav", ".flac", ".aac",
@@ -72,6 +78,7 @@ class _GuideFeatures:
 
     smart_preload: bool = False
     codex_defaults: bool = False
+    show_warmup: bool = False
 
 
 def _has_model_defaults(data: bytes) -> bool:
@@ -152,7 +159,7 @@ def _archive_inventory(archive: zipfile.ZipFile, prefix: str, expected: dict[str
 
 def _verify_archive(path: Path, prefix: str, expected: dict[str, str]) -> tuple[dict, int, _GuideFeatures]:
     digests, sizes, record = {}, {}, None
-    preload_sources = set()
+    preload_sources, warmup_sources = set(), set()
     model_example = model_checker = False
     with zipfile.ZipFile(path) as archive:
         for name, entry in _archive_inventory(archive, prefix, expected).items():
@@ -169,6 +176,8 @@ def _verify_archive(path: Path, prefix: str, expected: dict[str, str]) -> tuple[
             digests[name], sizes[name] = hashlib.sha256(data).hexdigest(), len(data)
             if name in SMART_PRELOAD_MARKERS and all(marker in data for marker in SMART_PRELOAD_MARKERS[name]):
                 preload_sources.add(name)
+            if name in WARMUP_MARKERS and all(marker in data for marker in WARMUP_MARKERS[name]):
+                warmup_sources.add(name)
             if name == PUBLIC_CONFIG:
                 model_example = _has_model_defaults(data)
             if name == LOCAL_CHECKER:
@@ -220,6 +229,11 @@ def _verify_archive(path: Path, prefix: str, expected: dict[str, str]) -> tuple[
     features = _GuideFeatures(
         smart_preload=preload_sources == SMART_PRELOAD_MARKERS.keys() and preload_sources.issubset(record["show_sources"]),
         codex_defaults=model_example and model_checker,
+        show_warmup=(
+            warmup_sources == WARMUP_MARKERS.keys()
+            and SHOW_CONTROL_EXT in record["show_sources"]
+            and (warmup_sources - {SHOW_CONTROL_EXT}).issubset(record["module_sources"])
+        ),
     )
     facts = {"main_toe_sha256": digests[MAIN_TOE], "tracked_files": len(expected)}
     return facts, len(recorded), features
@@ -238,8 +252,9 @@ def _instructions(target: str, commit: str, files: Collection[str], *, features:
         "When ready, stop playback on the destination and keep its working checkout,",
         "show JSON, media, output mapping, motion workers and machine settings intact.",
         f"Transfer {_archive_name(target, commit)}, SHA256.txt, INSTALL.txt, and handoff.json.",
-        "Compare the ZIP to the known source SHA-256 before extraction.",
-        "On Windows, use Get-FileHash -Algorithm SHA256 with the transferred ZIP.",
+        "In the transferred folder, check the ZIP in PowerShell before extraction:",
+        f"  Get-FileHash -LiteralPath '.\\{_archive_name(target, commit)}' -Algorithm SHA256",
+        "Stop if the hash differs from the known source SHA-256.",
         "Extract to a separate folder and keep the entire checkout together.",
     ]
     if {PACK_SHOW_TOOL, PACK_SHOW_SOURCE, SHOW_TRANSFER_SOURCE} <= paths:
@@ -267,8 +282,25 @@ def _instructions(target: str, commit: str, files: Collection[str], *, features:
     lines += [
         "", "Open TD_ImageFX_Library.toe with both blackouts on, audio off and all",
         "physical outputs closed. Load the chosen target-local test copy, then run",
-        "Pre-Show Check and Rehearsal Log off-air.",
     ]
+    if features.show_warmup:
+        lines += [
+            "Pre-Show Check. Confirm the intended GPU, canvas size and cue routing.",
+            "", "Show Control > Pre-Show Check > Warm Up Entire Show (optional, off-air):",
+            "For a cold baseline, log a separate first run before warming any cues.",
+            "Stop All, finish edits, exports and samples, and stop any active log.",
+            "Keep Master and Wall Blackout on, audio off and output windows closed.",
+            "Leave the timeline playing but show transport stopped. Start the pass.",
+            "Wait for Complete. Cancel Warm-Up keeps partial results; if you cancel,",
+            "restart the pass for a full report.",
+            "Use Open Warm-Up Report to check canvas sizes and SLOW rows. Resolve",
+            "ERROR rows and repeat. SKIP includes disabled, nonvisual and live cues.",
+            "Only opening frames are checked. Test sound and live inputs separately.",
+            "", "After the pass, start Rehearsal Log. For the opening visual, use",
+            "Preload Selected and wait for READY before GO.",
+        ]
+    else:
+        lines.append("Pre-Show Check and Rehearsal Log off-air.")
     if features.smart_preload:
         lines += [
             "", "Rehearse Smart Auto-Preload off-air at the destination's show size and FPS:",
