@@ -14,6 +14,9 @@ All notable changes to TD ImageFX Library are recorded here. Package versions fo
 
 ### Added
 
+- Show Control → Pre-Show Check: **Warm Up Entire Show** tests opening frames
+  of enabled visual cues on one isolated deck. Cancel at any time and inspect
+  per-cue preparation times, canvas sizes, sampled GPU usage and errors.
 - Show Control → Transport: optional Smart Auto-Preload, Adaptive Preload
   Budget and a Visual Standby readout. Cue rows distinguish IDLE, PREP,
   READY, WAIT and ERROR. Preparing a cue does not trigger it or change the

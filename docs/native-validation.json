@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-12T07:04:28.853196+00:00",
+  "generated_at": "2026-12-29T05:13:01.418752+00:00",
   "library_version": "0.3.0",
   "touchdesigner": {
     "version": "099",
@@ -10,11 +10,11 @@
   },
   "builder": {
     "path": "touchdesigner/scripts/build_project.py",
-    "sha256": "ddf7dab9742ea38d0c9db17f33ef6842a2521bd08991700d07a27d50c15d771c"
+    "sha256": "ff309355069ddb4951a4ab289326170af9c3cdd359b276bb7a50a101522b4100"
   },
   "show_sources": {
     "src/tdimagefx/show.py": "7be6b0d6cf579ea8049ffc70d9270cb8833192cc01ed43bb224ebceac5a27d97",
-    "touchdesigner/extensions/ShowControlExt.py": "b2e858bed3b5e19c8d6ce1b8a5d6dcf4008c3b744099b72f8e47a777108b20ee",
+    "touchdesigner/extensions/ShowControlExt.py": "5c375d435e0e305dc00eee5922f7973f7d65a35d17e2afdfaa85aa218ebc927b",
     "touchdesigner/scripts/build_show_control.py": "97978b5b45a90547edf70299a4de895e05718bfd50f70def30f8b0d7872f173c"
   },
   "module_sources": {
@@ -23,13 +23,13 @@
     "touchdesigner/scripts/final_crop.py": "f6f811044198111ef6600c2e5853b39f1d9ffed04cd0959caf7b2cdb9cd2c582",
     "touchdesigner/scripts/workflow.py": "ec43e5d3d4860e4d349fdfd0b7599e9b9661c8ca738f63a4934392e809fc0286",
     "touchdesigner/scripts/wall_output.py": "3a8f299e4a73fd67e0783d3ecab34ff518025f80ee5cc19c09bdb760c3714962",
-    "touchdesigner/scripts/wall_output_controller.py": "64aed93bc05b4491d4ff7469d101d8e2885c579bd808373c2e091477453ecdaf",
+    "touchdesigner/scripts/wall_output_controller.py": "3beffa4000df7163b25d6eec92674163170b834996010f3300a2907c8f870183",
     "touchdesigner/scripts/color_switch.py": "9ce855169c5c815735cef991380d1935fea8535eab9846c0f1188284011ae98e",
     "touchdesigner/scripts/image_composition.py": "3c5d9c48c4b840bf96891d07b4f80fe090c78d5f33e5df121063cffdfa254f99",
     "touchdesigner/scripts/source_media.py": "c7a423d858704ea0736957ec7767de1a4bcf930a86181b84fddea50d17bc1448",
     "touchdesigner/scripts/look_editor_controls.py": "b793d02952d2638756da1e16c063cc4b2f746f8aa302e54a72278c1d7ca1bf9a",
-    "touchdesigner/scripts/show_review_export.py": "8cf3136e43bf4d9830a0f67f0653f0c7742ff6375314160cfc2a452a979f5135",
-    "touchdesigner/scripts/show_output_mode.py": "bfc49068dd5f20d667f8b576b9ee3f083dc4d410a3da5bb1f949a8d68bc1ca53",
+    "touchdesigner/scripts/show_review_export.py": "117ef65effc98bf3c8be008adeff9d0f43a352eaf314a032bbec34e1972332a0",
+    "touchdesigner/scripts/show_output_mode.py": "e9f1e0ee268053c14cdf104a942bbf8141daaa50eefa8aeb60d99db1410eb207",
     "touchdesigner/scripts/projection_mapping.py": "6061a1f47fe4983ba928cd3d2fd7df21fbb0f50edc44b1cf69024a22e0089ed1",
     "touchdesigner/scripts/projection_polygon.py": "a3a6ef52960eb768a2b82082d8a6370b693f44b5c2c15fdde8e7f5adc74df6ce",
     "touchdesigner/scripts/show_live_look.py": "72034825f0c9e841d33877b5299e2ee82d3cee4a3b937973591addaa19b6240b",
@@ -40,10 +40,11 @@
     "touchdesigner/scripts/dance_forces.py": "9d8a3595e8370cffaec49c91a2f9da113b450295bdfb15e0a124d839fdccbf85",
     "touchdesigner/scripts/dance_forces_runtime.py": "7795056ae6f9cf675c0b9154ce460de716f1889a24bcefe619fa9f1398ae4a06",
     "touchdesigner/scripts/dance_forces_math.py": "faf8c7f745d6d9d155711457c84f8bd2b2e2ddc3328a19699692798e508ee4b8",
-    "touchdesigner/scripts/show_readiness.py": "72361c60b25403f9020f4f2ce675522dfe6e43185076d293fde6997b83385663",
-    "touchdesigner/scripts/show_rehearsal.py": "729c03f7ff8d8f15b12fd9412b748a26f72addbf009cc6c34c961c14c4eef3fb",
+    "touchdesigner/scripts/show_readiness.py": "59c0b2ce33082bbbd3e4961062a963bbef6e3d53c18a0fcf9b1c696db48bd5ee",
+    "touchdesigner/scripts/show_rehearsal.py": "f6badf516c09693d59644600e281748e3274c90b2a053fc39732ba1f8cd0555b",
     "src/tdimagefx/rehearsal.py": "c6fb53752bcf6ac87f15c6ae7c5476c6355302fdabf808ff912d98d61882290d",
-    "touchdesigner/scripts/cue_projection.py": "fc80535e0a0d69aae5cd684ae20c856158b6ef31b69a8c3740dcef18d2f95802"
+    "touchdesigner/scripts/cue_projection.py": "fc80535e0a0d69aae5cd684ae20c856158b6ef31b69a8c3740dcef18d2f95802",
+    "touchdesigner/scripts/show_warmup.py": "cf9ea7f507dded817e221cd68b6220441d1d9ee3f3622bbe0402b1607aad56d5"
   },
   "catalog": {
     "current_effects": 96,
@@ -62,8 +63,8 @@
   "artifacts": [
     {
       "path": "TD_ImageFX_Library.toe",
-      "bytes": 2350052,
-      "sha256": "936ad26eab92cf6b3e39e0f7de0deeb2e152fd94cffc9c88f63206e136c44064"
+      "bytes": 2354852,
+      "sha256": "5e89fec2de1fd18ef4e1fb2aa46c5ce3b0d209d0ecee04b2fbe5a04bddb55e89"
     },
     {
       "path": "touchdesigner/core/TDImageFXLibrary.tox",

@@ -1,5 +1,27 @@
 # Control validation
 
+## Warm Up Entire Show — 2026-12-29
+
+In TouchDesigner 2025.32820, the off-air Warm-Up test passed 17 checks.
+The fixture kept a still on manual standby and an unapplied title in the
+editor, cancelled the pass, restarted it, and read the pixels from the
+temporary render deck. The report matched the actual frame sizes: **1920 ×
+1080** for the still and silent movie, **5760 × 1080** for Ink Dream Flow
+with glitter. Each visual warmed for three frames.
+
+An intentionally missing movie produced one cue error in the report, not
+a transport error. The panorama after it still rendered. Blackout, disabled
+and live-camera rows were skipped. Both blackouts stayed on, no output
+window or audio voice opened, and the original cue data was unchanged.
+The regular Show Control validator passed its 50 groups of checks.
+
+To repeat in a fresh, disarmed test project, run
+`touchdesigner/scripts/validate_show_warmup.py` via `runpy.run_path` inside
+TouchDesigner and call the returned `start` function. The validator uses
+the installed TD sample media and a disposable Show Control copy. Read
+`build/show-warmup/validation.json` after completion. This is an opening-frame
+test, not a show-length performance, audio or physical projector test.
+
 ## Smart Auto-Preload — 2026-12-12
 
 Reopened the clean TOE in TouchDesigner 2025.32820. A disposable Show Control

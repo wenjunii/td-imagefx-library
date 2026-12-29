@@ -120,6 +120,8 @@ class Capture:
 
 def start(show):
     ext = show.ext.ShowControlExt
+    if ext.WarmupActive():
+        raise ValueError('Cancel Warm-Up before starting a rehearsal log.')
     if ext._rehearsal is not None:
         raise ValueError('Use Stop & Save for the existing rehearsal log first.')
     capture = Capture(show, ext)

@@ -5,7 +5,8 @@ import time
 import uuid
 
 SAMPLE_KEY = 'imagefx_readiness_sample'
-ACTION_NAMES = ('Readinesscheck', 'Readinesssample', 'Readinessreport')
+ACTION_NAMES = ('Readinesscheck', 'Readinesssample', 'Readinessreport',
+                'Warmupshow', 'Warmupcancel', 'Warmupreport')
 CHANNELS = ('fps', 'msec', 'dropped_frames', 'gpu_mem_used', 'total_gpu_mem', 'ac_line_status')
 
 
@@ -64,7 +65,7 @@ def check(show, media_problems):
     import td
     rows = [('ERROR', 'Media', str(problem)) for problem in media_problems]
     if not media_problems:
-        rows.append(('PASS', 'Media', 'Referenced files and saved workflow orders validated; decoding requires Preload'))
+        rows.append(('PASS', 'Media', 'Files and workflow orders validated; use Warm Up Entire Show or Preload to check decoding'))
     cues = show.ext.ShowControlExt.document['cues']
     if not cues:
         rows.append(('WARN', 'Cues', 'Show has no cues'))
@@ -131,6 +132,8 @@ def _later(show, token):
 def sample_start(show):
     if show.fetch(SAMPLE_KEY, None, search=False):
         raise ValueError('A performance sample is already running')
+    if show.WarmupActive():
+        raise ValueError('Cancel Warm-Up before sampling performance')
     duration, target = float(show.par.Sampleduration), float(show.par.Targetfps.eval())
     if not math.isfinite(duration) or not 1 <= duration <= 30:
         raise ValueError('Sample duration must be 1 to 30 seconds')
@@ -167,6 +170,9 @@ def sample_step(show, token):
 
 
 def on_pulse(show,name):
+    if name in ('Warmupshow', 'Warmupcancel', 'Warmupreport'):
+        show.op('show_warmup').module.on_pulse(show, name)
+        return
     try:
         if name == 'Readinesscheck': show.ext.ShowControlExt.Preflight()
         elif name == 'Readinesssample': sample_start(show)
@@ -199,6 +205,16 @@ def install(show):
     if show.par['Targetfps'] is None:
         p=page.appendMenu('Targetfps',label='Performance Target FPS')[0]
         p.menuNames=p.menuLabels=['24','25','30','50','60']; p.default=p.val='30'
+    for name,label in (('Warmupshow','Warm Up Entire Show'),('Warmupcancel','Cancel Warm-Up'),
+                       ('Warmupreport','Open Warm-Up Report')):
+        if show.par[name] is None: page.appendPulse(name,label=label)
+    if show.par['Warmupstatus'] is None:
+        p=page.appendStr('Warmupstatus',label='Warm-Up Progress')[0]
+        p.default=p.val='Idle | Stop, enable both blackouts, disable audio and close outputs'
+        p.readOnly=True
+    warmup=show.op('show_warmup') or show.create(td.textDAT,'show_warmup')
+    warmup.text=Path(__file__).with_name('show_warmup.py').read_text(encoding='utf-8')
+    if show.op('warmup_report') is None: show.create(td.tableDAT,'warmup_report')
     runtime=show.op('show_readiness') or show.create(td.textDAT,'show_readiness')
     runtime.name='show_readiness'; runtime.text=Path(__file__).read_text(encoding='utf-8')
     table=show.op('readiness_report') or show.create(td.tableDAT,'readiness_report')
@@ -209,7 +225,7 @@ def install(show):
         if perf.par[name] is not None: perf.par[name]=True
     callback=show.op('readiness_callbacks') or show.create(td.parameterexecuteDAT,'readiness_callbacks')
     callback.name='readiness_callbacks'; callback.par.active=False
-    callback.par.op='..'; callback.par.pars='Readinesscheck Readinesssample Readinessreport'
+    callback.par.op='..'; callback.par.pars=' '.join(ACTION_NAMES)
     callback.par.custom=True; callback.par.builtin=False; callback.par.valuechange=False; callback.par.onpulse=True
     callback.text="def onPulse(par):\n    parent().op('show_readiness').module.on_pulse(parent(),par.name)\n"
     callback.par.active=True

@@ -20,6 +20,8 @@ def _require_safe_session(original):
     wall = original.parent().op('wall_output')
     if ext.engine.state != 'stopped' or ext._look_edit is not None:
         raise RuntimeError('Stop All and finish/cancel the look draft before readiness QA')
+    if hasattr(ext, 'WarmupActive') and ext.WarmupActive():
+        raise RuntimeError('Wait for Warm Up Entire Show to finish before readiness QA')
     if original.par.Audioenabled or not original.par.Masterblackout or not wall.par.Blackout:
         raise RuntimeError('Disarm audio and enable show/wall blackouts before readiness QA')
     if original.fetch('imagefx_export_job', None, search=False):

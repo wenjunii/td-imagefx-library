@@ -34,13 +34,15 @@ class ShowControlExt:
         self._notes_go_anchor = None
         self._busy = False
         self._rehearsal = None
-        for name in ("Rehearsalstatus", "Rehearsalresult"):
+        self._warmup = None
+        for name in ("Rehearsalstatus", "Rehearsalresult", "Warmupstatus"):
             parameter = ownerComp.par[name]
             if parameter is not None:
                 parameter.val = parameter.default
-        rehearsal_table = ownerComp.op("rehearsal_report")
-        if rehearsal_table is not None:
-            rehearsal_table.clear()
+        for name in ("rehearsal_report", "warmup_report"):
+            report = ownerComp.op(name)
+            if report is not None:
+                report.clear()
         self._look_edit = None
         self._look_preview_cue_id = None
         self.StopLiveLook()
@@ -100,11 +102,18 @@ class ShowControlExt:
     def _status(self, message):
         self.ownerComp.par.Status = str(message)[:500]
 
+    def WarmupActive(self):
+        return getattr(self, "_warmup", None) is not None
+
     def _guard_no_look_edit(self, allow_running=False):
+        if self.WarmupActive():
+            raise ValueError("Cancel Warm-Up or wait for it to finish first")
         if self._look_edit is not None and not (allow_running and self.IsRunningLookEdit()):
             raise ValueError("Update Cue, Save as New Cue, or Cancel Changes before continuing")
 
     def _guard_edit(self, allow_look_edit=False):
+        if self.WarmupActive():
+            raise ValueError("Cancel Warm-Up or wait for it to finish first")
         if self.engine.state != "stopped":
             raise ValueError("Stop All before editing/loading the show")
         if not allow_look_edit:
@@ -132,6 +141,11 @@ class ShowControlExt:
         self.stop_all()
         self.document = document
         self.engine = self.model.CueEngine(document["cues"], self)
+        # Never display the previous show's results against new cue numbers.
+        report = self.ownerComp.op("warmup_report")
+        if report is not None and report.numRows:
+            report.clear()
+            self.ownerComp.par.Warmupstatus = "Cues changed | Run Warm Up Entire Show again"
         self._notes_go_anchor = None
         self._save_document_dat()
         self.Refresh()
@@ -1392,6 +1406,17 @@ class ShowControlExt:
             # Missing diagnostics must not prevent playback.
             return 1.0 if background else 2.0
 
+    @staticmethod
+    def _advance_preload(item, deadline):
+        """Shared by transport and isolated warm-up; StopIteration means ready."""
+        if 'prepare_started' in item and time.monotonic() - item['prepare_started'] > 90:
+            raise ValueError('Cue preload timed out after 90 seconds; check media/decoder and retry')
+        while time.perf_counter() < deadline:
+            next(item["steps"])
+            # Do not busy-poll a decoder or count repeated cooks as frames.
+            if absTime.frame in (item.get("warm_frame"), item.get("decode_frame")):
+                break
+
     def _service_preloads(self):
         # One shared CPU time slice. Native decoder/GPU calls are indivisible.
         if getattr(self, "engine", None) is not None:
@@ -1421,13 +1446,7 @@ class ShowControlExt:
         deadline = time.perf_counter() + budget / 1000.
         for item in work:
             try:
-                if time.monotonic() - item.get('prepare_started', time.monotonic()) > 90:
-                    raise ValueError('Cue preload timed out after 90 seconds; check media/decoder and retry')
-                while time.perf_counter() < deadline:
-                    next(item["steps"])
-                    # Do not busy-poll a decoder or count repeated cooks as frames.
-                    if absTime.frame in (item.get("warm_frame"), item.get("decode_frame")):
-                        break
+                self._advance_preload(item, deadline)
             except StopIteration:
                 item.pop("steps", None)
                 item["loading"] = False
@@ -2053,6 +2072,8 @@ class ShowControlExt:
         self.Refresh()
 
     def Stopall(self):
+        if self.WarmupActive():
+            self._warmup.cancel()
         self.engine.stop()
         self._notes_go_anchor = None
         self._status("Stopped; all tracks and audio voices cleared")
@@ -2178,6 +2199,11 @@ class ShowControlExt:
         ui.openCOMPEditor(self.ownerComp)
 
     def Tick(self):
+        if self.WarmupActive():
+            # Only a stopped, disarmed show can run this job. Its failures
+            # belong in the report, never the cue engine's playback errors.
+            self._warmup.step()
+            return
         # Frame End: observe the render that just completed, before advancing
         # scheduling or replacing its deck. A diagnostics error is not a cue error.
         capture = getattr(self, "_rehearsal", None)

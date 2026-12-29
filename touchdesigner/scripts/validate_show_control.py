@@ -584,7 +584,7 @@ def validate(write_report=True):
                    "Savecuenotes":"SaveCueNotes","Opencuenotes":"OpenCueNotes"}
         pulses={p.name for p in show.customPars if p.isPulse}
         extra_routes={
-            'show_readiness': ('readiness_callbacks', ('Readinesscheck','Readinesssample','Readinessreport')),
+            'show_readiness': ('readiness_callbacks', show.op('show_readiness').module.ACTION_NAMES),
             'show_rehearsal': ('rehearsal_callbacks', show.op('show_rehearsal').module.ACTIONS),
             'look_editor_controls': ('look_editor_controls_callbacks', ('Editlookcontrols','Openlookpreview')),
             'show_output_mode': ('output_mode_callbacks', ('Checkoutput','Openoutput','Closealloutputs')),
