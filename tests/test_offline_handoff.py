@@ -240,6 +240,7 @@ class OfflineHandoffTests(unittest.TestCase):
         command = f"py -3.11 tools/prepare_offline_handoff.py --revision {self.pinned} --target test-rig --verify-only"
         self.assertIn(command, notes)
         self.assertLess(notes.index(command), notes.index(f"Transfer ImageFX-test-rig-{self.pinned[:12]}.zip"))
+        self.assertIn(f"Get-FileHash -LiteralPath '.\\ImageFX-test-rig-{self.pinned[:12]}.zip' -Algorithm SHA256", notes)
 
     def add_codex_sources(self):
         self.write(".codex/config.toml.example",
@@ -359,8 +360,62 @@ class OfflineHandoffTests(unittest.TestCase):
         self.commit()
         self.assertNotIn("Smart Auto-Preload", (self.prepare()/"INSTALL.txt").read_text(encoding="utf-8"))
 
-    def test_print_install_checks_the_pinned_archive_without_rewriting_legacy_notes(self):
+    def add_warmup_sources(self):
         self.add_preload_sources()
+        ext = "touchdesigner/extensions/ShowControlExt.py"
+        self.write(ext, (self.root/ext).read_text(encoding="utf-8") +
+                   "def WarmupActive(): pass\ndef Tick(self): self._warmup.step()\n")
+        self.record["show_sources"][ext] = self.digest(ext)
+        modules = {
+            "touchdesigner/scripts/show_readiness.py":
+                'labels = ("Warm Up Entire Show", "Cancel Warm-Up", "Open Warm-Up Report")\n',
+            "touchdesigner/scripts/show_warmup.py":
+                'raise RuntimeError("never execute the archived runtime")\n'
+                "class Warmup: pass\ndef _off_air(): pass\ndef on_pulse(): pass\n",
+        }
+        for path, body in modules.items():
+            self.write(path, body)
+            self.record["module_sources"][path] = self.digest(path)
+        self.write_record()
+
+    def test_warmup_notes_follow_pinned_controls_not_filenames_or_worktree(self):
+        self.add_warmup_sources()
+        controls = "touchdesigner/scripts/show_readiness.py"
+        self.write(controls, 'labels = ("Pre-Show Check", "Cue Warm-up")\n')
+        self.record["module_sources"][controls] = self.digest(controls)
+        self.write_record()
+        self.commit()
+        older = self.git("rev-parse", "HEAD")
+        self.add_warmup_sources()
+        self.commit()
+        old_notes = (self.prepare(older)/"INSTALL.txt").read_text(encoding="utf-8")
+        self.assertNotIn("Warm Up Entire Show", old_notes)
+        self.assertIn("Smart Auto-Preload", old_notes)
+        self.write(controls, "# Uncommitted controls without warm-up\n")
+        notes = (self.prepare()/"INSTALL.txt").read_text(encoding="utf-8")
+        self.assertIn("Pre-Show Check > Warm Up Entire Show", notes)
+        self.assertIn("Master and Wall Blackout on", notes)
+        self.assertIn("Cancel Warm-Up", notes)
+        self.assertIn("Only opening frames", notes)
+        self.assertLess(notes.index("Open Warm-Up Report"), notes.index("start Rehearsal Log"))
+        self.assertLess(notes.index("start Rehearsal Log"), notes.index("Rehearse Smart Auto-Preload"))
+
+    def test_warmup_notes_require_each_native_source_binding(self):
+        for group, path in (
+            ("show_sources", "touchdesigner/extensions/ShowControlExt.py"),
+            ("module_sources", "touchdesigner/scripts/show_readiness.py"),
+            ("module_sources", "touchdesigner/scripts/show_warmup.py"),
+        ):
+            with self.subTest(missing=path):
+                self.add_warmup_sources()
+                del self.record[group][path]
+                self.write_record()
+                self.commit()
+                notes = (self.prepare()/"INSTALL.txt").read_text(encoding="utf-8")
+                self.assertNotIn("Warm Up Entire Show", notes)
+
+    def test_print_install_checks_the_pinned_archive_without_rewriting_legacy_notes(self):
+        self.add_warmup_sources()
         self.add_codex_sources()
         files = {handoff.PACK_SHOW_TOOL, handoff.PACK_SHOW_SOURCE, handoff.SHOW_TRANSFER_TOOL}
         for name in files | handoff.REHEARSAL_REVIEW_FILES | handoff.RECORDED_DANCE_FORCE_FILES:
@@ -377,6 +432,7 @@ class OfflineHandoffTests(unittest.TestCase):
         self.assertIn("prepare-target", stdout.getvalue())
         self.assertIn("tools/review_rehearsal.py --latest", stdout.getvalue())
         self.assertIn("For cues using recorded Dance Force:", stdout.getvalue())
+        self.assertIn("Warm Up Entire Show", stdout.getvalue())
         self.assertIn("Visual Standby", stdout.getvalue())
         self.assertIn("tools/verify_local.py --check-codex-model", stdout.getvalue())
         self.assertLess(current.index("Visual Standby"), current.index("Stop & Save Rehearsal Log"))

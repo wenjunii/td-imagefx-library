@@ -633,7 +633,7 @@ cd td-imagefx-library
 
 The clean Windows release build used TouchDesigner `2025.32820` and validated all 96 current effects with 124 versioned effect `.tox` files, nineteen core `.tox` files, one library `.toe`, 96 previews, 96 visual baselines, and 96 benchmark samples.
 That build report contains zero shader, preview, or builder errors.
-A fresh repository run completed 1066 tests successfully; Windows environments
+A fresh repository run completed 1068 tests successfully; Windows environments
 without symlink permissions may skip four link tests. The retired dance-driven
 backdrop remains source/test-only and is not installed in the main TOE.
 Install `requirements-test.txt` first (NumPy is used by motion-math tests, not by
@@ -648,18 +648,18 @@ The generated project targets TouchDesigner 2025. Validate the exact TouchDesign
 
 ### Prepare and verify an offline machine handoff
 
-The 5090 example pins merged **#45**. One ZIP includes Show Transfer Check,
-handoff verification, Pack Show, Rehearsal Review, optimized recorded Dance
-Force, Smart Auto-Preload, and the optional Codex defaults example and checker.
-It uses the same main TOE as #43. No earlier ZIPs are needed.
+The 5090 example pins merged **#47**, the rebuilt TOE with **Warm Up Entire
+Show**. One ZIP also includes Show Transfer Check, handoff verification, Pack
+Show, Rehearsal Review, optimized recorded Dance Force, Smart Auto-Preload,
+and the optional Codex defaults example and checker. No earlier ZIPs are needed.
 
 ```console
-python tools/prepare_offline_handoff.py --revision 6a5a5abbd10bd2d55eaefabfc23eb47e4e4cfd6d --target 5090
+python tools/prepare_offline_handoff.py --revision 2aa7d6e5aa6018708a3c85f9d04e71428830222b --target 5090
 ```
 
 The command verifies the complete committed checkout, including native build
 hashes, and writes the ZIP, `SHA256.txt`, `INSTALL.txt`, and `handoff.json`
-under ignored `build/handoffs/5090/6a5a5abbd10b/`. **Already prepared?**
+under ignored `build/handoffs/5090/2aa7d6e5aa60/`. **Already prepared?**
 Append `--verify-only` to recheck it, or `--print-install` to verify it and
 print the current checklist for that build without rewriting any files.
 Neither preparation nor verification connects to the target. On Windows,
@@ -671,10 +671,14 @@ example under `.codex/`. Keep the destination's MCP settings and skip the
 unless you also develop on that machine.
 
 Keep private show packs, recorded motion JSON and logs separate from the ZIP.
-Use the destination's calibration. Before going on air, compare a cold load
-with a **READY** transition using **Transport → Smart Auto-Preload** (off by
-default). Rehearse a recorded Dance Force crossfade at the target's canvas
-size and FPS, then run Rehearsal Review on the destination's own log. See the
+Use the destination's calibration. For a cold comparison, log a separate
+first run **before** warming any cues. With transport stopped, both blackouts
+on, audio off, outputs closed and no log running, use **Pre-Show Check →
+Warm Up Entire Show**. Inspect **Open Warm-Up Report**, then start a new
+Rehearsal Log. Preload the first visual and wait for **READY** before GO.
+Test **Transport → Smart Auto-Preload** (off by default) and a recorded Dance
+Force crossfade at the target's canvas size and FPS. Run Rehearsal Review
+on the destination's own log. See the
 [offline install and rollback checklist](docs/offline-handoff.md).
 
 ### Check a show before moving it
